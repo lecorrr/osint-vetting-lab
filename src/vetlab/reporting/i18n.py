@@ -137,6 +137,132 @@ TEXT: dict[str, tuple[str, str]] = {
     "screenshot_html": ("Знімок / HTML", "Screenshot / HTML"),
     "archive": ("Копія у Wayback Machine", "Wayback Machine copy"),
     "screening_sources": ("Джерела перевірки", "Screening sources"),
+    "images": ("Зображення", "Images"),
+    "images_note": (
+        "Кожне зображення збережено як отримане; його розкодовано окремо від бази даних, "
+        "а тут показано новий PNG, створений із пікселів. Ознаки нижче вказують, куди "
+        "дивитися, але самі нічого не доводять: метадані легко видалити й не важко підробити. "
+        "Кожне зображення аналітик визнав таким, що стосується справи, або ні, з письмовим "
+        "обґрунтуванням.",
+        "Each image is kept as received; it was decoded away from the database, and what is "
+        "shown here is a new PNG made from its pixels. The signs below say where to look but "
+        "prove nothing on their own: metadata is easy to remove and not hard to forge. The "
+        "analyst judged each image relevant or not, with a written reason.",
+    ),
+    "image_what": ("Що це", "What it is"),
+    "image_origin": ("Звідки", "Where it came from"),
+    "image_from_hit": ("зі згадки", "from the mention"),
+    "image_file": ("Файл", "File"),
+    "image_signals": ("Ознаки", "Signs"),
+    "image_map": ("Карта", "Map"),
+    "reverse_search": ("Зворотний пошук", "Reverse image search"),
+    "image_preview": ("Зображення", "The image"),
+    "image_thumbnail": ("Мініатюра, вбудована у файл", "Thumbnail embedded in the file"),
+    "added": ("Додано", "Added"),
+    "kilobytes": ("{size} КБ", "{size} KB"),
+}
+
+IMAGE_PROVENANCE = {
+    "submitted": ("надав кандидат", "submitted by the candidate"),
+    "found_online": ("знайдено у відкритих джерелах", "found online"),
+    "other": ("додав аналітик", "added by the analyst"),
+}
+
+IMAGE_DEPICTS = {
+    "document": ("документ", "document"),
+    "place": ("місце", "place"),
+    "object": ("предмет", "object"),
+    "person": ("людина", "person"),
+    "other": ("інше", "other"),
+}
+
+IMAGE_FACTS = {
+    "camera": ("Камера", "Camera"),
+    "software": ("Програма", "Software"),
+    "creator_tool": ("Програма (XMP)", "Software (XMP)"),
+    "history": ("Історія збережень (XMP)", "Save history (XMP)"),
+    "taken_at": ("Знято (за годинником камери)", "Taken (by the camera's clock)"),
+    "modified_at": ("Файл змінено", "File changed"),
+    "gps": ("GPS", "GPS"),
+    "country": ("Країна за GPS", "Country by GPS"),
+    "decoder_notes": ("Зауваги декодера", "Decoder notes"),
+    "fingerprints": ("Відбитки (a / d / p)", "Fingerprints (a / d / p)"),
+}
+
+IMAGE_SIGNALS = {
+    "no_camera_metadata": (
+        "Метаданих камери немає ({format}): їх прибирають месенджери, соцмережі й редактори, "
+        "а скриншоти та скани їх не мають",
+        "No camera metadata ({format}): messengers, social networks and editors remove it, "
+        "and screenshots and scans never had it",
+    ),
+    "editing_software": (
+        "Збережено програмою для редагування: {software}",
+        "Saved by image-editing software: {software}",
+    ),
+    "modified_after_taken": (
+        "Файл змінено {modified}, після зйомки {taken}",
+        "The file was changed on {modified}, after it was taken on {taken}",
+    ),
+    "thumbnail_differs": (
+        "Вбудована мініатюра відрізняється від зображення: {changed_percent}% блоків",
+        "The embedded thumbnail differs from the image: {changed_percent}% of blocks",
+    ),
+    "location": ("Місце зйомки за GPS: {country_uk}", "Place taken, by GPS: {country_en}"),
+    "location_none": (
+        "Місце зйомки за GPS поза контурами країн (море або прикордонна похибка)",
+        "The GPS position is outside every country outline (sea, or error at a border)",
+    ),
+    "location_near": (
+        "Місце зйомки за GPS: {country_uk}; за кілька кілометрів також: {nearby_uk}",
+        "Place taken, by GPS: {country_en}; within a few kilometres also: {nearby_en}",
+    ),
+    "location_none_near": (
+        "Місце зйомки за GPS поза контурами країн; за кілька кілометрів: {nearby_uk}",
+        "The GPS position is outside every country outline; within a few kilometres: {nearby_en}",
+    ),
+    "location_coast": (
+        "Місце зйомки за GPS: {country_uk} (біля узбережжя, за найближчим суходолом)",
+        "Place taken, by GPS: {country_en} (by the coast, from the nearest land)",
+    ),
+    "hostile_state_location": (
+        "Знято в державі-агресорі: {country_uk}",
+        "Taken in a hostile state: {country_en}",
+    ),
+    "near_hostile_state": (
+        "Знято за кілька кілометрів від кордону держави-агресора: {nearby_uk}",
+        "Taken a few kilometres from the border of a hostile state: {nearby_en}",
+    ),
+    "gps_unusable": (
+        "Поля GPS є, але місця не дають: {note}",
+        "GPS fields are present but give no position: {note}",
+    ),
+    "near_duplicate": (
+        "Майже збігається з іншим зображенням справи: {label} (відрізняються {distance} з 64 біт)",
+        "Nearly the same as another image in the case: {label} ({distance} of 64 bits differ)",
+    ),
+    "reference_match": (
+        "Майже збігається із записом бібліотеки еталонів: {label} "
+        "(відрізняються {distance} з 64 біт)",
+        "Nearly matches the reference library entry: {label} ({distance} of 64 bits differ)",
+    ),
+}
+
+GPS_NOTES = {
+    "incomplete": ("неповні", "incomplete"),
+    "zero": ("нулі, як пише телефон без супутників", "zeros, as a phone writes without a fix"),
+    "out_of_range": ("поза можливими значеннями", "out of range"),
+}
+
+SEARCH_WITHHELD = {
+    "person": (
+        "не пропонується для зображень людей: пошук за обличчям є розпізнаванням облич",
+        "not offered for images of people: searching by a face is face recognition",
+    ),
+    "not_public": (
+        "не пропонується для непублічних зображень, щоб не передавати їх пошуковим системам",
+        "not offered for images that are not public, so that none is passed to a search engine",
+    ),
 }
 
 STATUS = {
@@ -254,6 +380,20 @@ EVIDENCE = {
     "Channel search": ("Пошук у публічному каналі", "Public channel search"),
     "Screenshot of a web page": ("Знімок вебсторінки", "Screenshot of a web page"),
     "Web page as rendered": ("Вебсторінка (HTML)", "Web page as rendered (HTML)"),
+    "Image submitted by the candidate": (
+        "Зображення, надане кандидатом",
+        "Image submitted by the candidate",
+    ),
+    "Image found online": ("Зображення, знайдене у відкритих джерелах", "Image found online"),
+    "Image added by the analyst": ("Зображення, додане аналітиком", "Image added by the analyst"),
+    "Preview of the image, re-encoded from its pixels": (
+        "Перегляд зображення, перекодований із пікселів",
+        "Preview of the image, re-encoded from its pixels",
+    ),
+    "Thumbnail embedded in the image file, re-encoded": (
+        "Мініатюра, вбудована у файл зображення, перекодована",
+        "Thumbnail embedded in the image file, re-encoded",
+    ),
 }
 
 REASONS = {
@@ -438,6 +578,22 @@ LIMITATIONS = (
         "відкривалися, і жоден обліковий запис не використовувався.",
         "Saved pages show what an anonymous visitor saw; pages behind a login were not opened, "
         "and no account was used.",
+    ),
+    (
+        "Метадані зображень легко видалити й не важко підробити. Країну за GPS визначено за "
+        "спрощеними контурами (масштаб 1:50 млн), тож поблизу кордонів і узбережжя вона може "
+        "бути хибною; Крим показано як Україну.",
+        "Image metadata is easy to remove and not hard to forge. The country of a GPS position "
+        "comes from simplified outlines (1:50m scale), so near borders and coasts it may be "
+        "wrong; Crimea is shown as Ukraine.",
+    ),
+    (
+        "Облич не розпізнавали. Зворотний пошук зображень пропонується лише для публічних "
+        "зображень без людей і лише як посилання для ручної перевірки; Yandex не "
+        "використовується, бо в Україні він під санкціями.",
+        "No face recognition was used. Reverse image search is offered only for public images "
+        "that do not show a person, and only as links for a manual check; Yandex is not used, "
+        "because it is under sanctions in Ukraine.",
     ),
 )
 

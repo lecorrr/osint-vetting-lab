@@ -86,7 +86,7 @@ jobs:
           key=$(docker compose run --rm --no-deps -T api user add smoke --role analyst | awk '/API key/ {print $NF}')
           echo "::add-mask::$key"
           curl --fail --silent --show-error --header "Authorization: Bearer $key" http://127.0.0.1:8000/v1/me
-      - name: The capture service refuses internal addresses
+      - name: The capture service refuses internal addresses, for pages and for images
         run: |
           key=$(docker compose run --rm --no-deps -T api user add smoke-capture --role analyst | awk '/API key/ {print $NF}')
           echo "::add-mask::$key"
@@ -96,11 +96,17 @@ jobs:
             '{"position":"Smoke","purpose":"CI smoke test","legal_basis":"Test","subject":{"surname":"Тест","given_name":"Тест","birth_date":"1990-01-01","citizenships":["UA"]}}' \
             "$api/cases" | jq -r .id)
           curl --fail --silent --show-error --header "$auth" \
-            --form "given_on=$(date +%F)" --form scopes=web_pages "$api/cases/$case_id/consent"
+            --form "given_on=$(date +%F)" --form scopes=web_pages --form scopes=image_analysis \
+            "$api/cases/$case_id/consent"
           for target in http://postgres:5432/ http://169.254.169.254/latest/meta-data/ http://127.0.0.1:8000/; do
             status=$(curl --silent --output /dev/null --write-out '%{http_code}' --header "$auth" \
               --json "{\"url\":\"$target\"}" "$api/cases/$case_id/captures")
-            echo "$target -> $status"
+            echo "capture $target -> $status"
+            test "$status" = 422
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' --header "$auth" \
+              --json "{\"url\":\"$target\",\"depicts\":\"place\",\"note\":\"CI smoke test\"}" \
+              "$api/cases/$case_id/images/download")
+            echo "image $target -> $status"
             test "$status" = 422
           done
       - name: Run the demo inside the image (PDF rendering and page captures included)

@@ -14,8 +14,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from vetlab import __version__
-from vetlab.api import monitoring
+from vetlab.api import images, monitoring
 from vetlab.api.deps import RateLimiter
+from vetlab.api.limits import BodyLimit, BodyTooLarge
 from vetlab.api.routes import router
 from vetlab.blobs import EvidenceIntegrityError
 from vetlab.errors import (
@@ -33,6 +34,7 @@ from vetlab.wiring import Wiring, wired
 log = logging.getLogger(__name__)
 
 _STATUS = (
+    (BodyTooLarge, 413),
     (AuthenticationError, 401),
     (NotFoundError, 404),
     (ForbiddenError, 403),
@@ -103,4 +105,6 @@ def create_app(settings: Settings, clock: Callable[[], datetime] | None = None) 
 
     app.include_router(router)
     app.include_router(monitoring.router)
+    app.include_router(images.router)
+    app.add_middleware(BodyLimit)
     return app

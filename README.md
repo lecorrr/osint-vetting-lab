@@ -11,13 +11,17 @@ checks the candidate's stated work history against what the registers record, an
 email addresses they declared against known data breaches. While the vetting runs, news,
 forums and public Telegram channels are monitored for mentions of the candidate and their
 companies, and pages worth keeping are saved as hashed screenshots by a browser that cannot
-reach the internal network. Every record raised comes with the reasons it was raised; an
+reach the internal network. Images the candidate submits or the analyst finds are read for
+what their files say about them: the camera, the editing software, the dates, the GPS
+position and its country, an embedded thumbnail that no longer matches the picture, and
+perceptual hashes that recognise a known forged template. Every record raised comes with
+the reasons it was raised; an
 analyst confirms or rejects each one in writing. Findings carry an Admiralty grade (A1 to
 F6) and a likelihood and impact, the policy's risk matrix gives each a level, and the
 report comes out in Ukrainian and English with every claim tied to numbered, hashed
 evidence.
 
-Version 0.2.0. The roadmap at the end lists the parts still to come.
+Version 0.3.0. The roadmap at the end lists the parts still to come.
 
 ## Ground rules
 
@@ -31,7 +35,13 @@ Version 0.2.0. The roadmap at the end lists the parts still to come.
   records; nothing scraped from data brokers.
 - **No fake accounts and no face recognition.** Sock puppets, where an employer's policy
   allows them at all, are a matter for a written policy, not for tooling here. Pages are
-  saved as an anonymous visitor sees them; nothing logs in anywhere.
+  saved as an anonymous visitor sees them; nothing logs in anywhere. Images are compared by
+  what they show as a whole, never by faces, and reverse image search is not offered for
+  a photo of a person.
+- **Nothing private goes to a search engine.** Reverse image search is offered only for
+  images already public, as links the analyst opens by hand; the engine fetches the image
+  from where it was found. Images the candidate submitted are never offered. Yandex is
+  left out: Ukraine has sanctioned it since 2017 and blocks its sites.
 - **Sources' terms are kept.** Automated dark-web search through Ahmia was planned and
   dropped, because its terms forbid it. Breach exposure goes through Have I Been Pwned's
   API instead.
@@ -50,14 +60,15 @@ Version 0.2.0. The roadmap at the end lists the parts still to come.
 ## The demo
 
 `make demo` imports the synthetic world, screens three fictional candidates, monitors
-fictional news sites, a forum, a news feed and two public channels for them, and saves the
-pages worth keeping. Sample reports from a run are in [docs/samples](docs/samples).
+fictional news sites, a forum, a news feed and two public channels for them, saves the
+pages worth keeping and analyses the images in each case. Sample reports from a run are in
+[docs/samples](docs/samples).
 
 | Candidate | What the screening and monitoring find | Overall |
 |---|---|---|
-| Оксана Ліщинська | A sanctioned woman with her name in Russian spelling, ruled out by birth date and citizenship; a sanctioned namesake of her business partner, ruled out too. Her declared company is confirmed. Monitoring finds a conference talk and a thank-you post: about her, and set aside as harmless. | No adverse findings |
-| Тарас Остапчук | He declared no business interests. The register shows him as founder and 35% beneficial owner of a company whose other founder is a Russian joint-stock company on two sanctions lists. An article, a news item and a channel post say the same; a footballer with his name and a post signed "Т. Остапчук" are set aside. His address is in a breach with passwords. | Critical |
-| Вероніка Савчин | Her CV places her at a UK and a Ukrainian company years before either was registered, in roles neither register shows her in. A US court case: her former employer sued her. A forum thread doubts the same dates; her public profile, saved as evidence, repeats the claims. Her address is in two breaches. | High |
+| Оксана Ліщинська | A sanctioned woman with her name in Russian spelling, ruled out by birth date and citizenship; a sanctioned namesake of her business partner, ruled out too. Her declared company is confirmed. Monitoring finds a conference talk and a thank-you post: about her, and set aside as harmless. The photo of her diploma is an ordinary phone photo from Kharkiv. | No adverse findings |
+| Тарас Остапчук | He declared no business interests. The register shows him as founder and 35% beneficial owner of a company whose other founder is a Russian joint-stock company on two sanctions lists. An article, a news item and a channel post say the same; a footballer with his name and a post signed "Т. Остапчук" are set aside. His address is in a breach with passwords. The article's photo of his company's warehouse carries a GPS position in Belgorod, Russia. | Critical |
+| Вероніка Савчин | Her CV places her at a UK and a Ukrainian company years before either was registered, in roles neither register shows her in. A US court case: her former employer sued her. A forum thread doubts the same dates; her public profile, saved as evidence, repeats the claims. Her address is in two breaches. Her reference letter was saved by Photoshop two years after it was photographed, its embedded thumbnail shows another job title and no seal, and it nearly matches a forged-letter template in the reference library. | High |
 
 ## Quick start
 
@@ -75,6 +86,13 @@ make check     # format, lint, import rules, strict types, tests, coverage
 ```
 
 Without `make browser` the demo still runs and says that it skipped the page captures.
+
+One image file on its own, no database needed:
+
+```bash
+uv run vetlab image inspect photo.jpg          # camera, software, dates, GPS and country, signals
+uv run vetlab image inspect photo.jpg --json
+```
 
 The whole stack in containers: database, migrations, the API on 127.0.0.1:8000, the
 capture service and the monitoring scheduler.
@@ -109,6 +127,12 @@ curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:8000/v1/alerts
 curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{"url": "https://news.example.org/article", "hit_id": "'$HIT'", "archive": true}' \
   http://127.0.0.1:8000/v1/cases/$CASE/captures
+curl -s -H "Authorization: Bearer $KEY" -F file=@letter.jpg -F provenance=submitted \
+  -F depicts=document -F "note=Reference letter from the candidate" \
+  http://127.0.0.1:8000/v1/cases/$CASE/images
+curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"url": "https://news.example.org/media/photo.jpg", "depicts": "place", "note": "Photo in the article", "hit_id": "'$HIT'"}' \
+  http://127.0.0.1:8000/v1/cases/$CASE/images/download
 curl -s -X POST -H "Authorization: Bearer $KEY" http://127.0.0.1:8000/v1/cases/$CASE/findings/draft
 curl -s -o report.pdf -H "Authorization: Bearer $KEY" \
   "http://127.0.0.1:8000/v1/cases/$CASE/report?language=uk&format=pdf"
@@ -128,7 +152,11 @@ curl -s -o report.pdf -H "Authorization: Bearer $KEY" \
 | `POST /v1/cases/{id}/hits/{hit}/decision` | relevant or not, with a reason |
 | `GET /v1/alerts` | undecided strong and possible mentions in the cases you can see |
 | `POST /v1/cases/{id}/captures`, `GET .../captures` | save a public page as evidence (rate-limited) |
-| `POST /v1/cases/{id}/findings/draft` | draft graded findings from confirmed matches, discrepancies and relevant mentions |
+| `POST /v1/cases/{id}/images` | add an image file (multipart): provenance, what it shows, a note (rate-limited) |
+| `POST /v1/cases/{id}/images/download` | download an image found on a public page (rate-limited) |
+| `GET /v1/cases/{id}/images?status=` | the case's images, with facts, signals and reverse-search links |
+| `POST /v1/cases/{id}/images/{image}/decision` | relevant or not, with a reason |
+| `POST /v1/cases/{id}/findings/draft` | draft graded findings from confirmed matches, discrepancies, relevant mentions and relevant images |
 | `GET/POST/PUT/DELETE /v1/cases/{id}/findings...` | review and edit findings |
 | `POST /v1/cases/{id}/approval` | a supervisor's sign-off; the case is read-only after it |
 | `GET /v1/cases/{id}/report?language=uk\|en&format=pdf\|html` | the report |
@@ -172,6 +200,31 @@ and no account, and stores a full-page screenshot and the rendered HTML. The Way
 Machine's newest copy is looked up; `"archive": true` asks it for a new public copy, which
 needs `VETLAB_WAYBACK_ACCESS_KEY` and `VETLAB_WAYBACK_SECRET_KEY` and suits news articles
 rather than a candidate's own profile. Sites such as Instagram and X refuse the archive.
+
+**Images.** An image is added as a file (`submitted` by the candidate, or saved by the
+analyst) or downloaded from the public page where it was found, through the same egress
+guard as page captures. The original is kept as evidence and never decoded by the API: in
+the Compose stack the capture service's container downloads and decodes it, within limits
+(20 MB, 50 megapixels, JPEG, PNG, WebP, GIF and TIFF only), and sends back its facts and a
+fresh PNG preview. What it reports:
+
+- the camera, the software (EXIF and XMP), when the photo was taken and when the file was
+  saved again;
+- the GPS position and the country it lies in, from Natural Earth's outlines, with Crimea
+  as Ukraine; a hostile state, or one within about 5 km, is flagged;
+- the thumbnail cameras embed in the file, compared block by block with the picture: an
+  editor that does not rewrite it leaves the original there;
+- perceptual hashes (average, difference and DCT), compared with the case's other images
+  and with the reference library.
+
+The reference library holds fingerprints of images known to be forged or reused (a
+document template sold online, a stock photo behind fake profiles), never the pictures:
+`vetlab reference add FILE --label "..." --note "..."`, `vetlab reference list`,
+`vetlab reference remove ID`. For a public image that does not show a person, the report
+links to Google Lens, Bing Visual Search and TinEye with the image's address. The report
+places the candidate's own photos by country only, because their coordinates are usually
+the candidate's home; the coordinates stay in the evidence. Like a mention, each image is
+judged relevant or not with a reason, and none may wait when the case is approved.
 
 **The dark web.** Ahmia's terms of service forbid automated queries, so this tool does not
 search it. Where a dark-web search is part of the vetting, an analyst does it by hand in Tor
@@ -236,8 +289,8 @@ highest level found. Copy `src/vetlab/policy.yaml`, change it and point
 
 ## Evidence and the audit log
 
-Every source response, register record, screenshot and saved page a match, mention or
-finding rests on is stored once,
+Every source response, register record, screenshot, saved page and image a match, mention
+or finding rests on is stored once,
 under its SHA-256, and checked against the hash whenever it is read. Imported register files
 are recorded with their hash too, so a finding traces back to the exact file. The audit log
 is a hash chain: changing or removing an entry breaks every hash after it, and
@@ -248,15 +301,18 @@ the application's role has no such rights anyway.
 
 ```
 src/vetlab/
-  core/        names, matching, grading, risk, claims: pure functions, no I/O
-  sources/     one adapter per source, plus the HTTP layer and the downloader
+  core/        names, matching, grading, risk, claims, image signals, perceptual hashes,
+               country lookup: pure functions, no I/O
+  sources/     one adapter per source, plus the HTTP layer, the egress guard and downloaders
+  imaging/     decoding image files within limits; the bundled country outlines
   db/          schema, migrations, imports and searches over the registers
   reporting/   the report as data, its translations, HTML and PDF rendering
   synthetic/   the fictional world and media in each source's format, and a local server
   services/    the use cases: access rules, transactions, audit
   api/         HTTP routes over the services
-  capture_service.py   the page-rendering service for its own container
-  cli.py       setup, imports, demo, monitoring timer, operations
+  capture_service.py   pages, image downloads and image decoding, for its own container
+  cli.py       setup, imports, demo, monitoring timer, image inspection, operations
+scripts/build_countries.py   rebuilds the country outlines from their sources
 config, Compose, CI: policy.yaml, deploy/monitoring.yaml, compose.yaml, deploy/postgres,
 .github/workflows
 ```
@@ -271,9 +327,11 @@ model.
 2. **0.2** Monitoring of GDELT, news and forum feeds and public Telegram channels, with
    alerts and judged mentions; breach exposure through Have I Been Pwned; public pages and
    profiles saved as hashed evidence with a Wayback copy. The dark web through Ahmia was
-   dropped: its terms forbid automated queries. *This version.*
-3. **0.3** Images: EXIF and GPS, perceptual hashes, reverse-search links for Google Lens,
-   Yandex, Bing and TinEye.
+   dropped: its terms forbid automated queries.
+3. **0.3** Images: EXIF, XMP and GPS with the country, embedded thumbnails checked against
+   the picture, perceptual hashes against the case and a reference library, decoding in the
+   capture service's container, reverse-search links for Google Lens, Bing and TinEye.
+   Yandex was dropped: Ukraine has sanctioned it. *This version.*
 4. **0.4** Link analysis: a graph of people, companies and roles, path questions, export to
    Maltego and Gephi.
 5. **0.5** Search toolkit: operator queries for each engine, the Wayback Machine,
@@ -286,3 +344,9 @@ model.
 ## Licence
 
 MIT. The synthetic world is free to reuse. Real data you import keeps its own licence.
+
+The country outlines in `src/vetlab/imaging/countries.json.gz` are derived from
+[Natural Earth](https://www.naturalearthdata.com/) 1:50m admin-0 countries (public domain)
+through [world-atlas](https://github.com/topojson/world-atlas) 2.0.2 (ISC, Mike Bostock),
+with country names from [i18n-iso-countries](https://github.com/michaelwittig/node-i18n-iso-countries)
+7.14.0 (MIT, widdix GmbH).

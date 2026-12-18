@@ -201,6 +201,11 @@ def test_the_demo_screens_all_three_candidates_as_scripted(
         "savchyn": "high",
     }
     assert all(o.unexpected == 0 for o in outcomes.values())
+    assert {key: (o.images, o.relevant_images) for key, o in outcomes.items()} == {
+        "lishchynska": (1, 0),
+        "ostapchuk": (1, 1),
+        "savchyn": (1, 1),
+    }
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
         f"{key}-{lang}.{fmt}"
         for key in outcomes

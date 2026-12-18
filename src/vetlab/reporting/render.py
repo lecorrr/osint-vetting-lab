@@ -24,6 +24,7 @@ from vetlab.reporting import i18n
 from vetlab.reporting.model import (
     CaptureItem,
     CheckItem,
+    ImageSignalItem,
     Monitoring,
     MonitorLine,
     Reason,
@@ -127,6 +128,15 @@ def _filters(language: str) -> dict[str, object]:
         "schedule": lambda watch: _schedule(watch, language),
         "runs": lambda line: _runs(line, language),
         "css_string": _css_string,
+        "provenance": lambda code: i18n.from_table(i18n.IMAGE_PROVENANCE, code, language),
+        "depicts": lambda code: i18n.from_table(i18n.IMAGE_DEPICTS, code, language),
+        "image_fact": lambda code: i18n.from_table(i18n.IMAGE_FACTS, code, language),
+        "image_signal": lambda signal: _image_signal(signal, language),
+        "withheld": lambda code: i18n.from_table(i18n.SEARCH_WITHHELD, code or "", language),
+        "quoted": lambda text: f"«{text}»" if language == "uk" else f"\u201c{text}\u201d",
+        "kilobytes": lambda size: i18n.formatted(
+            i18n.TEXT, "kilobytes", {"size": f"{max(1, round(size / 1024)):,}"}, language
+        ),
     }
 
 
@@ -163,6 +173,22 @@ def _runs(line: MonitorLine, language: str) -> str:
 def _schedule(watch: Monitoring, language: str) -> str:
     values = {"hours": str(watch.interval_hours), "until": _day(watch.ends_on, language)}
     return i18n.formatted(i18n.TEXT, "every_hours", values, language)
+
+
+def _image_signal(signal: ImageSignalItem, language: str) -> str:
+    values = dict(signal.values)
+    key = signal.code
+    if key == "location":
+        near = "_near" if values.get("nearby") else ""
+        if not values.get("country"):
+            key = f"location_none{near}"
+        elif values.get("on_coast") == "True":
+            key = "location_coast"
+        else:
+            key = f"location{near}"
+    if key == "gps_unusable":
+        values["note"] = i18n.from_table(i18n.GPS_NOTES, values.get("note", ""), language)
+    return i18n.formatted(i18n.IMAGE_SIGNALS, key, values, language)
 
 
 def _check(check: CheckItem, language: str) -> str:

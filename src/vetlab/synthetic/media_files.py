@@ -170,8 +170,19 @@ def wayback_job(url: str) -> str:
     return "spn2-" + hashlib.sha256(url.encode()).hexdigest()[:32]
 
 
-def page_html(title: str, paragraphs: tuple[str, ...], site: str) -> str:
+def page_html(
+    title: str,
+    paragraphs: tuple[str, ...],
+    site: str,
+    image: str | None = None,
+    caption: str = "",
+) -> str:
     body = "".join(f"<p>{escape(text)}</p>" for text in paragraphs)
+    if image:
+        body += (
+            f'<figure><img src="/media/{escape(image)}" alt="" style="max-width:100%">'
+            f"<figcaption><small>{escape(caption)}</small></figcaption></figure>"
+        )
     return (
         '<!DOCTYPE html><html lang="uk"><head><meta charset="utf-8">'
         f"<title>{escape(title)}</title>"
@@ -190,7 +201,9 @@ def article_page(media: Media, slug: str) -> str | None:
     article = next((a for a in media.articles if a.slug == slug), None)
     if article is None:
         return None
-    return page_html(article.title, article.paragraphs, article.site)
+    return page_html(
+        article.title, article.paragraphs, article.site, article.image, article.caption
+    )
 
 
 def profile_page(media: Media, slug: str) -> str | None:

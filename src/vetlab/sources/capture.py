@@ -23,7 +23,7 @@ from playwright.sync_api import Page, WebSocketRoute, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from vetlab.errors import SourceError
-from vetlab.sources.egress import BLOCKED_HEADER, egress_proxy
+from vetlab.sources.egress import BLOCKED_HEADER, egress_proxy, refusal
 from vetlab.sources.netguard import UrlGuard
 
 SOURCE = "web_capture"
@@ -120,8 +120,9 @@ class BrowserCapturer:
                 ) from error
             raise
         else:
-            if response is not None and response.headers.get(BLOCKED_HEADER.lower()):
-                raise SourceError(SOURCE, f"{target} led to an address that is not allowed")
+            marked = response.headers.get(BLOCKED_HEADER.lower()) if response else None
+            if marked:
+                raise SourceError(SOURCE, refusal(marked, target))
             status = response.status if response is not None else None
         if complete:
             left_ms = self._timeout_ms - (time.monotonic() - started) * 1000

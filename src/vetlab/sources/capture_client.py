@@ -78,7 +78,7 @@ class RemoteCapturer:
             response = self._client.post(CAPTURE_PATH, json=CaptureRequest(url=url).model_dump())
         except httpx.HTTPError as error:
             raise SourceError(SOURCE, f"the capture service is unreachable: {error}") from error
-        detail = _detail(response)
+        detail = error_detail(response)
         if response.status_code == 422:
             raise InvalidInputError(detail)
         if response.status_code != 200:
@@ -93,7 +93,7 @@ class RemoteCapturer:
             raise SourceError(SOURCE, "the capture service sent an unreadable answer") from error
 
 
-def _detail(response: httpx.Response) -> str:
+def error_detail(response: httpx.Response) -> str:
     try:
         body = response.json()
     except ValueError:

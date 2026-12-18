@@ -9,7 +9,7 @@ from vetlab.synthetic.world import Candidate
 from vetlab.wiring import Wiring
 
 REGISTER_SCOPES = ("company_registers", "court_records", "sanctions_pep")
-ALL_SCOPES = (*REGISTER_SCOPES, "breach_exposure", "media", "web_pages")
+ALL_SCOPES = (*REGISTER_SCOPES, "breach_exposure", "media", "web_pages", "image_analysis")
 
 
 def now() -> datetime:

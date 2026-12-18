@@ -76,7 +76,8 @@ categories:
 
 # Reliability is the Admiralty grade A-F. Registers get B, not A: companies file their own
 # data and registrars do not verify it. News is C, public channels D, and a page saved from
-# the web F (cannot be judged) until the analyst knows who runs it.
+# the web F (cannot be judged) until the analyst knows who runs it. Image metadata is D:
+# it is easy to strip and not hard to forge.
 sources:
   opensanctions:
     label: {uk: OpenSanctions (санкції та ПЗО), en: OpenSanctions (sanctions and PEPs)}
@@ -114,6 +115,10 @@ sources:
     label: {uk: Збережені вебсторінки, en: Saved web pages}
     reliability: F
     consent_scope: web_pages
+  images:
+    label: {uk: Зображення та їхні метадані, en: Images and their metadata}
+    reliability: D
+    consent_scope: image_analysis
 
 consent_scopes:
   sanctions_pep:
@@ -134,6 +139,9 @@ consent_scopes:
   web_pages:
     uk: Збереження публічних вебсторінок і профілів як доказів
     en: Saving public web pages and profiles as evidence
+  image_analysis:
+    uk: Аналіз наданих і знайдених зображень (метадані, місце зйомки, ознаки редагування), без розпізнавання облич
+    en: Analysis of submitted and found images (metadata, place taken, signs of editing), without face recognition
 
 # Organisations registered in these countries are flagged when linked to the candidate.
 hostile_states: [RU, BY, IR, KP]

@@ -15,7 +15,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from vetlab.core.claims import CHECK_CATEGORY, CheckCode
-from vetlab.core.grading import Grade, suggest_credibility
+from vetlab.core.grading import Credibility, Grade, suggest_credibility
+from vetlab.core.images import WARNINGS, SignalCode
 from vetlab.core.model import Band
 from vetlab.core.risk import SCALE, Policy
 from vetlab.db.tables import (
@@ -26,6 +27,7 @@ from vetlab.db.tables import (
     Finding,
     FindingEvidence,
     Hit,
+    Image,
     Match,
     Subject,
 )
@@ -36,6 +38,8 @@ from vetlab.services.users import Actor
 
 MIN_REASON = 10
 _CLAIM_SOURCES = {"UA": "ua_edr", "GB": "gb_companies_house"}
+IMAGE_SOURCE = "images"
+_HOSTILE_IMAGE = frozenset({SignalCode.HOSTILE_STATE_LOCATION, SignalCode.NEAR_HOSTILE_STATE})
 
 
 @dataclass(frozen=True)
@@ -113,8 +117,8 @@ def decide_match(
 def draft_findings(
     session: Session, actor: Actor, case_id: uuid.UUID, policy: Policy, now: datetime
 ) -> int:
-    """Draft a finding for each confirmed match, each discrepancy that stands and each
-    relevant monitoring hit, unless one was drafted for it before."""
+    """Draft a finding for each confirmed match, each discrepancy that stands, each relevant
+    monitoring hit and each relevant image, unless one was drafted for it before."""
     case = editable_case(session, actor, case_id)
     screening = latest_screening(session, case.id)
     if screening is None:
@@ -142,6 +146,7 @@ def draft_findings(
         claim = claims.get(check.claim_id) if check.claim_id else None
         created += drafter.from_check(check, claim, linked, declared_none)
     created += _draft_from_hits(session, drafter, drafted)
+    created += _draft_from_images(session, drafter, drafted)
     audit.append(
         session,
         actor_id=actor.id,
@@ -156,7 +161,9 @@ def draft_findings(
 def _drafted_refs(session: Session, case_id: uuid.UUID) -> set[uuid.UUID]:
     refs: set[uuid.UUID] = set()
     for row in session.execute(
-        select(Finding.match_id, Finding.check_id, Finding.hit_id).where(Finding.case_id == case_id)
+        select(Finding.match_id, Finding.check_id, Finding.hit_id, Finding.image_id).where(
+            Finding.case_id == case_id
+        )
     ):
         refs.update(ref for ref in row if ref is not None)
     return refs
@@ -191,6 +198,51 @@ def _draft_from_hits(session: Session, drafter: "_Drafter", drafted: set[uuid.UU
             suggest_credibility(Band(hit.band), 1).value,
         )
         drafter.add(draft, grading, [hit.evidence_id, *captures], hit_id=hit.id)
+        created += 1
+    return created
+
+
+def _draft_from_images(session: Session, drafter: "_Drafter", drafted: set[uuid.UUID]) -> int:
+    """Relevant images, cited with the file itself, the thumbnail it carried when that
+    differs, and the hit whose page showed it. Two or more warnings that agree make the
+    draft "probably true"; one makes it "possibly true", because metadata is easy to edit."""
+    created = 0
+    images = session.scalars(
+        select(Image)
+        .where(Image.case_id == drafter.case_id, Image.status == "relevant")
+        .order_by(Image.added_at, Image.id)
+    )
+    for image in images:
+        if image.id in drafted:
+            continue
+        codes = {SignalCode(entry["code"]) for entry in image.signals}
+        draft = drafting.image_finding(
+            {
+                "file_name": image.file_name,
+                "provenance": image.provenance,
+                "depicts": image.depicts,
+            },
+            image.signals,
+        )
+        if codes & _HOSTILE_IMAGE:
+            category = "hostile_state"
+        elif image.provenance == "submitted":
+            category = "identity"
+        else:
+            category = "adverse_media"
+        evidence = [image.evidence_id]
+        if SignalCode.THUMBNAIL_DIFFERS in codes and image.thumbnail_id:
+            evidence.append(image.thumbnail_id)
+        if image.hit_id:
+            evidence.append(session.get_one(Hit, image.hit_id).evidence_id)
+        warnings = len(codes & WARNINGS)
+        credibility = Credibility.PROBABLY_TRUE if warnings >= 2 else Credibility.POSSIBLY_TRUE
+        grading = _Grading(
+            category,
+            drafter.policy.source(IMAGE_SOURCE).reliability.value,
+            credibility.value,
+        )
+        drafter.add(draft, grading, evidence, image_id=image.id)
         created += 1
     return created
 
@@ -264,6 +316,7 @@ class _Drafter:
         match_id: uuid.UUID | None = None,
         check_id: uuid.UUID | None = None,
         hit_id: uuid.UUID | None = None,
+        image_id: uuid.UUID | None = None,
     ) -> Finding:
         defaults = self.policy.category(grading.category)
         finding = Finding(
@@ -281,6 +334,7 @@ class _Drafter:
             match_id=match_id,
             check_id=check_id,
             hit_id=hit_id,
+            image_id=image_id,
             created_by=self.actor.id,
             created_at=self.now,
             updated_at=self.now,

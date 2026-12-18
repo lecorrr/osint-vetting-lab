@@ -1,11 +1,12 @@
 """The adapters against the real services: Companies House, CourtListener, GDELT, Have I
-Been Pwned, Telegram's channel preview and the Wayback Machine.
+Been Pwned, Telegram's channel preview, the Wayback Machine, and an image download.
 
 Run with `make contract` and the keys in .env. These query public records only: a long-
 dissolved company's profile, a landmark case, an institution's name in the news, an
-official channel, a government home page and HIBP's own test account, never a person, so
-no personal data is sent anywhere. They check that the real responses still have the shapes
-the synthetic server imitates.
+official channel, a government home page, HIBP's own test account and Wikimedia Commons'
+example image, never a person, so no personal data is sent anywhere. They check that the
+real responses still have the shapes the synthetic server imitates, and that a download
+over HTTPS works through the egress proxy's tunnel.
 """
 
 import os
@@ -15,8 +16,11 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
+from vetlab.imaging.inspect import inspect_image
 from vetlab.sources import companies_house, courtlistener, gdelt, hibp, telegram, wayback
 from vetlab.sources.http import HttpSource
+from vetlab.sources.images import ImageDownloader
+from vetlab.sources.netguard import UrlGuard
 
 HIBP_TEST_KEY = "0" * 32  # HIBP's published key for its test accounts; not a secret
 
@@ -114,3 +118,12 @@ def test_the_archive_s_newest_copy_parses() -> None:
     closest, _ = archive.closest("https://www.gov.uk/")
     assert closest is not None
     assert closest.url.startswith("https://web.archive.org/web/")
+
+
+def test_a_public_image_downloads_over_https_through_the_egress_guard() -> None:
+    url = "https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg"
+    got = ImageDownloader(UrlGuard(), timeout_s=30).download(url)
+    assert got.media_type == "image/jpeg"
+    report = inspect_image(got.data)
+    assert report.facts.format == "JPEG"
+    assert report.preview_png.startswith(b"\x89PNG")

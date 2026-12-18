@@ -211,6 +211,35 @@
 {% endfor %}
 {% endif %}
 
+{% if data.images %}
+<h2>{{ t("images") }}</h2>
+<p class="small muted">{{ t("images_note") }}</p>
+{% for image in data.images %}
+<div class="capture image">
+  <div class="head"><span class="title">{{ image.file_name }}</span> <span class="pill {{ image.status }}">{{ image.status | status }}</span></div>
+  <table class="kv small">
+    <tr><th>{{ t("image_what") }}</th><td>{{ image.note }} ({{ image.depicts | depicts }})</td></tr>
+    <tr><th>{{ t("image_origin") }}</th><td>{{ image.provenance | provenance }}{% if image.hit_title %}, {{ t("image_from_hit") }} {{ image.hit_title | quoted }}{% endif %}{% if image.source_url %}<br><span class="mono">{{ image.source_url }}</span>{% endif %}</td></tr>
+    <tr><th>{{ t("image_file") }}</th><td>{{ image.format }}, {{ image.width }}&times;{{ image.height }}, {{ image.size_bytes | kilobytes }} &middot; {{ image.evidence }}{% if image.thumbnail_evidence %}, {{ image.thumbnail_evidence }}{% endif %}</td></tr>
+    <tr><th>{{ t("added") }}</th><td>{{ image.added_at | when }}, {{ image.added_by }}</td></tr>
+    {% for key, value in image.facts %}
+    <tr><th>{{ key | image_fact }}</th><td{% if key == "fingerprints" %} class="mono"{% endif %}>{{ value | label }}</td></tr>
+    {% endfor %}
+    {% if image.map_url %}<tr><th>{{ t("image_map") }}</th><td class="mono"><a href="{{ image.map_url }}">{{ image.map_url }}</a></td></tr>{% endif %}
+    <tr><th>{{ t("image_signals") }}</th><td>{% for signal in image.signals %}<div{% if signal.warning %} class="warn"{% endif %}>{{ signal | image_signal }}</div>{% else %}{{ t("none") }}{% endfor %}</td></tr>
+    <tr><th>{{ t("reverse_search") }}</th><td>{% if image.search_links %}{% for engine, url in image.search_links %}<div><a href="{{ url }}">{{ engine }}</a></div>{% endfor %}{% else %}{{ image.search_withheld | withheld }}{% endif %}</td></tr>
+    {% if image.decided_by %}<tr><th>{{ t("decided") }}</th><td>{{ image.decided_by }}, {{ image.decided_at | when }}: {{ image.decision_note }}</td></tr>{% endif %}
+  </table>
+  {% if image.preview %}
+  <div class="pictures">
+    <figure class="main"><img alt="" src="data:image/png;base64,{{ image.preview }}"><figcaption>{{ t("image_preview") }}</figcaption></figure>
+    {% if image.thumbnail %}<figure class="thumb"><img alt="" src="data:image/png;base64,{{ image.thumbnail }}"><figcaption>{{ t("image_thumbnail") }}</figcaption></figure>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
 <h2>{{ t("screening_sources") }}</h2>
 <table>
   <tr><th>{{ t("source") }}</th><th>{{ t("status") }}</th><th>{{ t("reliability") }}</th><th>{{ t("results") }}</th><th>{{ t("snapshot") }}</th></tr>

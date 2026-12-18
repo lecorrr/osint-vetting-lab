@@ -156,6 +156,42 @@ class CaptureItem:
 
 
 @dataclass(frozen=True)
+class ImageSignalItem:
+    code: str
+    values: dict[str, str]
+    warning: bool
+
+
+@dataclass(frozen=True)
+class ImageItem:
+    file_name: str
+    provenance: str  # submitted, found_online, other
+    depicts: str
+    note: str
+    source_url: str | None
+    hit_title: str | None
+    format: str
+    width: int
+    height: int
+    size_bytes: int
+    facts: list[tuple[str, str | Label]]  # (fact code, value)
+    map_url: str | None
+    signals: list[ImageSignalItem]
+    search_links: list[tuple[str, str]]  # (engine, url)
+    search_withheld: str | None  # person, not_public
+    status: str  # relevant, irrelevant, pending
+    decided_by: str | None
+    decided_at: datetime | None
+    decision_note: str | None
+    added_by: str
+    added_at: datetime
+    evidence: str
+    thumbnail_evidence: str | None
+    preview: str  # base64 PNG made by the inspector
+    thumbnail: str | None  # base64 PNG of the embedded thumbnail, shown when it differs
+
+
+@dataclass(frozen=True)
 class LevelInfo:
     id: str
     label: Label
@@ -197,3 +233,4 @@ class ReportData:
     captures: list[CaptureItem] = field(default_factory=list)
     emails: list[str] = field(default_factory=list)  # declared by the candidate
     profiles: list[str] = field(default_factory=list)
+    images: list[ImageItem] = field(default_factory=list)

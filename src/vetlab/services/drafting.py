@@ -164,6 +164,158 @@ def media_mention(item: Mapping[str, object], source: tuple[str, str]) -> Draft:
     )
 
 
+IMAGE_PROVENANCE = {
+    "submitted": ("Надане кандидатом", "submitted by the candidate"),
+    "found_online": ("Знайдене у відкритих джерелах", "found online"),
+    "other": ("Додане аналітиком", "added by the analyst"),
+}
+IMAGE_DEPICTS = {
+    "document": ("документ", "a document"),
+    "place": ("місце", "a place"),
+    "object": ("предмет", "an object"),
+    "person": ("людина", "a person"),
+    "other": ("інше", "other"),
+}
+_IMAGE_TITLES = {
+    "hostile_state_location": (
+        "Зображення зроблено в державі-агресорі",
+        "Image taken in a hostile state",
+    ),
+    "near_hostile_state": (
+        "Зображення зроблено біля кордону держави-агресора",
+        "Image taken near the border of a hostile state",
+    ),
+    "submitted_altered": (
+        "Ознаки зміни наданого документа",
+        "Signs that a submitted image was altered",
+    ),
+    "submitted": (
+        "Надане зображення, що стосується перевірки",
+        "Submitted image relevant to the vetting",
+    ),
+    "found": ("Зображення з відкритих джерел", "Image from public sources"),
+}
+
+
+def image_finding(image: Mapping[str, str], signals: Sequence[Mapping[str, object]]) -> Draft:
+    """An image the analyst found relevant: what it is, and each warning its file gave."""
+    codes = [str(signal.get("code")) for signal in signals]
+    # A photo the candidate sent usually shows where they live: its country, not its place.
+    private = image.get("provenance") == "submitted"
+    location = {} if private else next((s for s in signals if s.get("code") == "location"), {})
+    sentences = [
+        sentence
+        for signal in signals
+        if (sentence := _image_sentence(signal, _values(location))) is not None
+    ]
+    if "hostile_state_location" in codes or "near_hostile_state" in codes:
+        title = _IMAGE_TITLES[
+            "hostile_state_location" if "hostile_state_location" in codes else "near_hostile_state"
+        ]
+    elif image.get("provenance") == "submitted":
+        title = _IMAGE_TITLES["submitted_altered" if sentences else "submitted"]
+    else:
+        title = _IMAGE_TITLES["found"]
+    provenance = IMAGE_PROVENANCE.get(image.get("provenance", ""), IMAGE_PROVENANCE["other"])
+    depicts = IMAGE_DEPICTS.get(image.get("depicts", ""), IMAGE_DEPICTS["other"])
+    name = image.get("file_name", "")
+    caveat = (
+        (
+            " Метадані легко змінити, тож ці ознаки потребують підтвердження з іншого джерела.",
+            " Metadata is easy to change, so these signs need confirming from another source.",
+        )
+        if sentences
+        else ("", "")
+    )
+    return Draft(
+        title[0],
+        title[1],
+        f"{provenance[0]} зображення «{name}» ({depicts[0]})."
+        + "".join(f" {uk}" for uk, _ in sentences)
+        + caveat[0],
+        f'The image "{name}" ({depicts[1]}), {provenance[1]}.'
+        + "".join(f" {en}" for _, en in sentences)
+        + caveat[1],
+    )
+
+
+def _values(signal: Mapping[str, object]) -> Mapping[str, object]:
+    values = signal.get("values", {})
+    return values if isinstance(values, Mapping) else {}
+
+
+def _image_sentence(
+    signal: Mapping[str, object], location: Mapping[str, object]
+) -> tuple[str, str] | None:
+    write = _IMAGE_SENTENCES.get(str(signal.get("code")))
+    where = f" ({location.get('lat')}, {location.get('lon')})" if location else ""
+    return write(_values(signal), where) if write else None
+
+
+def _editor(v: Mapping[str, object], _: str) -> tuple[str, str]:
+    software = v.get("software")
+    return (
+        f"Метадані файлу називають програму для редагування зображень: {software}.",
+        f"The file's metadata names image-editing software: {software}.",
+    )
+
+
+def _resaved(v: Mapping[str, object], _: str) -> tuple[str, str]:
+    taken, modified = v.get("taken"), v.get("modified")
+    return (
+        f"Файл збережено знову {modified}, після зйомки {taken}.",
+        f"The file was saved again on {modified}, after it was taken on {taken}.",
+    )
+
+
+def _thumbnail(v: Mapping[str, object], _: str) -> tuple[str, str]:
+    share = v.get("changed_percent")
+    return (
+        f"Вбудована мініатюра не збігається із зображенням ({share}% блоків відрізняються): "
+        "зображення, ймовірно, змінили після зйомки.",
+        f"The embedded thumbnail does not match the image ({share}% of blocks differ): the "
+        "picture was probably changed after it was taken.",
+    )
+
+
+def _taken_in(v: Mapping[str, object], where: str) -> tuple[str, str]:
+    code = str(v.get("country", ""))
+    uk, en = COUNTRIES.get(code, (str(v.get("country_uk", code)), str(v.get("country_en", code))))
+    return (
+        f"За GPS-метаданими, зображення зроблено в {uk}{where}.",
+        f"According to its GPS metadata, the image was taken in {en}{where}.",
+    )
+
+
+def _taken_near(v: Mapping[str, object], where: str) -> tuple[str, str]:
+    return (
+        "За GPS-метаданими, зображення зроблено за кілька кілометрів від кордону; поруч: "
+        f"{v.get('nearby_uk', v.get('nearby'))}{where}.",
+        "According to its GPS metadata, the image was taken a few kilometres from the border "
+        f"with {v.get('nearby_en', v.get('nearby'))}{where}.",
+    )
+
+
+def _reference(v: Mapping[str, object], _: str) -> tuple[str, str]:
+    label, distance = v.get("label"), v.get("distance")
+    return (
+        f"Зображення майже збігається із записом бібліотеки еталонів «{label}» "
+        f"(відрізняються {distance} з 64 біт).",
+        f'The image nearly matches the reference library entry "{label}" '
+        f"({distance} of 64 bits differ).",
+    )
+
+
+_IMAGE_SENTENCES = {
+    "editing_software": _editor,
+    "modified_after_taken": _resaved,
+    "thumbnail_differs": _thumbnail,
+    "hostile_state_location": _taken_in,
+    "near_hostile_state": _taken_near,
+    "reference_match": _reference,
+}
+
+
 def discrepancy(
     code: str, values: Mapping[str, str], organisation: str, declared_no_interests: bool
 ) -> Draft | None:

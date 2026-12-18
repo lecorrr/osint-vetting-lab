@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 import time
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -17,11 +18,23 @@ import uvicorn
 from pydantic import ValidationError
 
 from vetlab import __version__
+from vetlab.core.images import MAX_IMAGE_BYTES
 from vetlab.db.engine import migrate
 from vetlab.errors import VetlabError
-from vetlab.services import audit, captures, imports, monitoring, retention, users
+from vetlab.imaging.countries import country_index
+from vetlab.imaging.inspect import LocalInspector
+from vetlab.services import (
+    audit,
+    captures,
+    images,
+    imports,
+    monitoring,
+    references,
+    retention,
+    users,
+)
 from vetlab.services.users import Role
-from vetlab.settings import Settings
+from vetlab.settings import Settings, load_policy
 from vetlab.sources import edr
 from vetlab.sources.download import download
 from vetlab.wiring import Wiring, wired
@@ -32,7 +45,13 @@ user_app = typer.Typer(no_args_is_help=True, help="Users and API keys.")
 import_app = typer.Typer(no_args_is_help=True, help="Import bulk registers.")
 world_app = typer.Typer(no_args_is_help=True, help="The synthetic world.")
 monitor_app = typer.Typer(no_args_is_help=True, help="Scheduled monitoring.")
+image_app = typer.Typer(no_args_is_help=True, help="Image files.")
+reference_app = typer.Typer(
+    no_args_is_help=True, help="The reference library of known forged or reused images."
+)
 app.add_typer(db_app, name="db")
+app.add_typer(image_app, name="image")
+app.add_typer(reference_app, name="reference")
 app.add_typer(monitor_app, name="monitor")
 app.add_typer(user_app, name="user")
 app.add_typer(import_app, name="import")
@@ -185,7 +204,8 @@ def demo(out: Annotated[Path, typer.Option()] = Path("out")) -> None:
             f"{outcome.candidate:<12} {outcome.reference}  overall={outcome.overall:<9} "
             f"findings={outcome.findings} discrepancies={outcome.discrepancies} "
             f"confirmed={outcome.confirmed} rejected={outcome.rejected} "
-            f"hits={outcome.hits} relevant={outcome.relevant_hits} captures={outcome.captures}"
+            f"hits={outcome.hits} relevant={outcome.relevant_hits} captures={outcome.captures} "
+            f"images={outcome.images} relevant_images={outcome.relevant_images}"
             + (f" UNEXPECTED={outcome.unexpected}" if outcome.unexpected else "")
         )
     problems = {outcome.capture_problem for outcome in outcomes if outcome.capture_problem}
@@ -205,7 +225,8 @@ def api(host: str = "127.0.0.1", port: int = 8000) -> None:
 
 @app.command("capture-service")
 def capture_service(host: str = "127.0.0.1", port: int = 8100) -> None:
-    """Serve page captures for the API; meant for a container of its own."""
+    """Serve page captures, image downloads and image decoding for the API; meant for a
+    container of its own."""
     from vetlab.capture_service import CaptureSettings, create_capture_app
 
     try:
@@ -244,6 +265,79 @@ def _run_due_once(wires: Wiring, limit: int) -> None:
             flush=True,
         )
     print(f"{len(summaries)} watches, {archived} archive copies settled", flush=True)
+
+
+def _read_image(path: Path) -> bytes:
+    if not path.is_file():
+        raise VetlabError(f"{path} is not a file")
+    if path.stat().st_size > MAX_IMAGE_BYTES:
+        raise VetlabError(f"{path} is larger than {MAX_IMAGE_BYTES} bytes")
+    return path.read_bytes()
+
+
+@image_app.command("inspect")
+def image_inspect(
+    path: Path,
+    policy: Annotated[Path | None, typer.Option(help="policy file for the hostile states")] = None,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Show what an image file says about itself: camera, software, dates, GPS position
+    and country, the embedded thumbnail, perceptual hashes and the signals. Needs no
+    database; the file is decoded in this process."""
+    hostile = load_policy(policy).hostile_states
+    found = images.describe(_read_image(path), LocalInspector(), country_index(), hostile)
+    if as_json:
+        print(json.dumps(found, ensure_ascii=False, indent=2))
+        return
+    facts = found["facts"]
+    print(f"{path.name}: {found['format']} {found['width']}x{found['height']}")
+    print(f"sha256 {found['sha256']}")
+    for key in ("camera_make", "camera_model", "software", "creator_tool", "taken_at"):
+        if facts.get(key):
+            print(f"  {key}: {facts[key]}")
+    if facts.get("modified_at"):
+        print(f"  modified_at: {facts['modified_at']}")
+    if facts.get("gps"):
+        gps, place = facts["gps"], facts.get("place") or {}
+        names = place.get("names") or ["?", "unknown"]
+        print(f"  gps: {gps['lat']:.6f}, {gps['lon']:.6f} ({names[1]})")
+    hashes = found["hashes"]
+    print(f"  hashes: a {hashes['average']} d {hashes['difference']} p {hashes['perceptual']}")
+    for signal in found["signals"]:
+        values = ", ".join(f"{k}={v}" for k, v in signal["values"].items() if v not in ("", None))
+        print(f"signal {signal['code']}" + (f": {values}" if values else ""))
+
+
+@reference_app.command("add")
+def reference_add(
+    path: Path,
+    label: Annotated[str, typer.Option(help="what the image is, 3 to 200 characters")],
+    note: Annotated[str, typer.Option(help="where it was seen and why it is here")] = "",
+) -> None:
+    """Add an image's fingerprints to the library; the picture itself is not kept."""
+    data = _read_image(path)
+    with wiring() as wires, wires.sessions.begin() as session:
+        reference = references.add_reference(
+            session, data, label=label, note=note, inspector=wires.images.inspector, now=now()
+        )
+        print(f"added {reference.id} {reference.label!r} p={reference.perceptual_hash}")
+
+
+@reference_app.command("list")
+def reference_list() -> None:
+    with wiring() as wires, wires.sessions() as session:
+        for reference in references.list_references(session):
+            print(
+                f"{reference.id}  {reference.added_at:%Y-%m-%d}  p={reference.perceptual_hash}  "
+                f"{reference.label}"
+            )
+
+
+@reference_app.command("remove")
+def reference_remove(reference_id: uuid.UUID) -> None:
+    with wiring() as wires, wires.sessions.begin() as session:
+        references.remove_reference(session, reference_id, now())
+    print(f"removed {reference_id}")
 
 
 @app.command("audit-verify")

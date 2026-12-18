@@ -1,6 +1,6 @@
 # Architecture
 
-About 14,000 lines of Python in one package, `vetlab` (a seventh of it the fictional world),
+About 18,000 lines of Python in one package, `vetlab` (an eighth of it the fictional world),
 with PostgreSQL behind it. One developer maintains it; the structure exists so that a new
 source, a new country's register or a new risk category lands in one place.
 
@@ -12,7 +12,10 @@ source, a new country's register or a new risk category lands in one place.
 | a new source | a module in `sources/`, a step in `services/screening.py` or a reader in `services/monitoring.py`, an entry in `policy.yaml` |
 | which feeds and channels are monitored | `deploy/monitoring.yaml` only |
 | how mentions in free text are recognised | `core/mentions.py` |
-| what the capture browser may connect to | `sources/netguard.py` (the rule), `sources/egress.py` (where it is enforced) |
+| what the capture browser and image downloads may connect to | `sources/netguard.py` (the rule), `sources/egress.py` (where it is enforced) |
+| what an image's metadata says, which formats and sizes are decoded | `imaging/inspect.py` |
+| which image signals there are and when they fire; which engines reverse search links to | `core/images.py` |
+| how a GPS position is placed in a country | `core/geo.py`; the outlines are rebuilt by `scripts/build_countries.py` |
 | a new country's company register for history checks | `services/verification.py` |
 | risk categories, levels, the matrix, source grades, hostile states | `policy.yaml` only |
 | how names are compared | `core/translit.py`, `core/names.py`, `core/matching.py` |
@@ -27,14 +30,15 @@ api | demo | capture_service
 wiring               builds adapters from settings; the one place that picks implementations
 settings             environment variables and the policy file, validated at startup
 services             use cases: access rules, one transaction each, the audit log
-db | sources | reporting | blobs | synthetic      adapters; none imports another
-core                 pure logic: names, matching, grading, risk, claims, record types
+db | sources | reporting | blobs | synthetic | imaging     adapters; none imports another
+core                 pure logic: names, matching, grading, risk, claims, image signals,
+                     perceptual hashes, country lookup, record types
 errors
 ```
 
 A module may import only from the layers below it. `import-linter` enforces the layers,
-the independence of the adapters, and that `core` imports nothing that does I/O; `make check`
-fails otherwise.
+the independence of the adapters, and that `core` imports nothing that does I/O (Pillow
+included: the core gets pixel grids and facts, never files); `make check` fails otherwise.
 
 | Module | Owns |
 |---|---|
@@ -47,10 +51,14 @@ fails otherwise.
 | `sources.*` | one module per source; the HTTP layer (pace, retries, size limits); downloads |
 | `sources.capture`, `sources.egress`, `sources.netguard` | the headless browser, the proxy every one of its connections goes through, and the address rule |
 | `sources.capture_client`, `capture_service` | the capture service's wire format, its client, and the service itself |
+| `core.images`, `core.imagehash`, `core.geo` | image facts and signals, reverse-search links; average, difference and DCT hashes; point in polygon |
+| `imaging.inspect`, `imaging.countries` | decoding a file within limits into facts, fingerprints and a fresh PNG; the bundled outlines |
+| `sources.images`, `sources.imaging_client` | downloading an image through the egress proxy; the capture service's image endpoints and their client |
 | `db.registry` | loading snapshots with COPY; trigram searches over them |
 | `services.screening` | running the sources the consent covers; the second hop; history checks; breaches |
 | `services.monitoring`, `services.hits` | watches, runs and their schedule; judging mentions; alerts |
 | `services.captures` | saving pages within the consent; archive copies |
+| `services.images`, `services.references` | images in a case: checks, comparison, signals, decisions; the reference library |
 | `services.evidence` | writing evidence: the blob and its catalogue entry, once per run |
 | `services.review` | decisions, drafted and edited findings |
 | `services.reports` | the report's content; `reporting` turns it into HTML and PDF |
@@ -75,9 +83,12 @@ case + candidate + stated history
        company -> hits (stored once per case, with reasons and evidence)
      stops by itself on withdrawn consent, approval or the end date
   -> saved pages: screenshot + HTML through the capture browser; the archive's copy
-  -> review: confirm or reject each match, judge each hit, in writing
-  -> findings: drafted from confirmed matches, standing discrepancies and relevant hits,
-     then edited; each with an Admiralty grade, likelihood and impact
+  -> images: uploaded, or downloaded through the egress proxy; decoded in the capture
+     container into facts, fingerprints and a preview; placed in a country; compared with
+     the case's images and the reference library = signals
+  -> review: confirm or reject each match, judge each hit and each image, in writing
+  -> findings: drafted from confirmed matches, standing discrepancies, relevant hits and
+     relevant images, then edited; each with an Admiralty grade, likelihood and impact
   -> approval by a supervisor who did not run the case; the case is then read-only
   -> report in Ukrainian or English, PDF or HTML
   -> purge when the retention date passes
@@ -100,6 +111,8 @@ that come back unchanged.
 | `monitor_runs` | one run: the window it read, each source's outcome |
 | `hits` | an item that mentions the candidate: where, when, the snippet, reasons, decision |
 | `captures` | a saved page: addresses, status, screenshot and HTML evidence, archive copy |
+| `images` | an image in a case: provenance, what it shows, the original, preview and thumbnail evidence, facts, signals, fingerprints, decision |
+| `reference_images` | the reference library: a label, a note and fingerprints; never the picture |
 | `evidence` | catalogue of stored files: hash, source, address, time, snapshot |
 | `source_snapshots` | each imported bulk file: hash, size, records, status |
 | `os_entities`, `os_names` | the active OpenSanctions snapshot; names folded for trigram search |
@@ -124,8 +137,8 @@ it adverse, used by a few analysts and supervisors at one employer.
 
 **Trust boundaries:** an analyst's client and the API; the API and PostgreSQL; the
 application and the external sources; imported bulk files and the importer; the capture
-browser and the pages it opens; the API and the capture service; the evidence store on
-disk; reports leaving the system.
+browser and the pages it opens; image files and the decoder; the API and the capture
+service; the evidence store on disk; reports leaving the system.
 
 **What can go wrong, and what we do about it:**
 
@@ -148,8 +161,13 @@ disk; reports leaving the system.
 | Server-side request forgery | Page captures are the one place a client's URL is fetched. The URL must be http or https on a web port, without credentials, and every address its host resolves to must be public. Then every connection the browser makes, for redirects and subresources too, goes through a loopback proxy that resolves the host itself, applies the same rule and connects to the address it checked, so a redirect or a DNS answer that changes between check and connect cannot reach the internal network. In Compose the browser runs in the capture container, which is not on the database's network. Unit tests send redirects and subresources at internal addresses; CI tries the database, the cloud metadata address and the API itself through the running stack. Import URLs come from the operator's command line, feeds from the operator's file; links from a source's own responses are checked against the expected path before they are followed. |
 | A hostile page attacks the browser | The browser has no cookies, no stored state and no account; downloads, service workers and WebSockets are refused. In Compose it runs alone in the capture container: no database credentials, no evidence volume, read-only, no capabilities, a memory limit. The saved HTML is never rendered by this program, and evidence is downloaded as an attachment. |
 | A screenshot built to exhaust memory | Screenshots come from the capture browser and are cut at 12,000 pixels; the report decodes them with Pillow's decompression-bomb limit. |
+| A hostile image file attacks the decoder | Image decoders have a long record of security bugs, so the API never decodes an image: it checks the size and the first bytes, keeps the file as evidence and sends it to the capture service, which decodes it beside the browser, one at a time. Only JPEG, PNG, WebP, GIF and TIFF are opened, each by its own decoder; files over 20 MB, 50 megapixels or 20,000 pixels a side, 16-bit and float images, and truncated files are refused (even where WeasyPrint has told Pillow to load truncated ones). XMP is parsed with defusedxml. What the service sends back is validated again, and its preview must be a PNG within a size limit. Without a capture service (development, the demo) the same code decodes in the API's process. |
+| A downloaded image reaches the internal network | Image downloads use the page captures' guard and egress proxy: public addresses, web ports, every redirect checked at the address that is connected to; the media type and the size are checked while the body arrives. |
+| Image metadata exposes the candidate | A photo the candidate sent usually carries the place it was taken, which is often their home. The report shows such an image's country, not its coordinates or a map; the coordinates stay in the evidence for whoever is allowed to open it. |
+| Reverse image search leaks or identifies | Links are offered only for images already public and not showing a person; the analyst opens them by hand and the engine fetches the public address. Nothing is uploaded to a search engine, there is no face search, and Yandex is not offered: Ukraine sanctions it. |
+| Signals are taken as proof | Every signal is a pointer, worded as such in the report, which also says that metadata is easy to strip and forge. An image becomes a finding only when an analyst marks it relevant with a reason; drafted image findings start at "possibly true" (D3), or "probably true" when two or more warnings agree. |
 | A forged capture result | The API and the capture service share a token; the service listens only on the internal browsing network. |
-| Abuse or overload | Screening and reports are rate-limited per user; upload, response and download sizes are bounded; every outbound call has a timeout. |
+| Abuse or overload | Screening, captures, image uploads and downloads are rate-limited per user; every request body has a ceiling, checked by its declared length before it is read and counted when it has none, so an upload cannot fill memory before its route checks it; response and download sizes are bounded; every outbound call has a timeout. |
 | A poisoned dependency or action | Installs only from `uv.lock`; CI actions pinned to commit hashes with a read-only token; `pip-audit` and gitleaks in CI. |
 
 **Accepted risks.** The rate limiter is per process. Evidence files written in a transaction
@@ -159,18 +177,25 @@ deployment. In Compose, Chromium runs without its own sandbox, because Docker's 
 seccomp profile does not allow the namespaces it needs; the capture container is the
 boundary instead (`VETLAB_BROWSER_SANDBOX` stays on everywhere else). Telegram's channel
 preview is a web page, not an API: a change in its markup shows up as a failed source and
-in `make contract`.
+in `make contract`. The embedded-thumbnail check misses edits by software that rewrites the
+thumbnail, and small edits that do not show at thumbnail size. Country outlines are
+generalised (1:50m), so a position within a few kilometres of a border or a coast may be
+placed in the wrong country; the report says when another country is that close. The
+reference library is compared when an image is added, not again when the library grows.
 
 **Did we do a good job?** The access rules, the audit chain, the privileges of the
 application role and the refusal of unsafe input each have tests (`tests/integration`); the
-egress proxy and the capture browser are tested against redirects, subresources and
-addresses that must be refused (`tests/unit/test_netguard.py`, `tests/unit/test_capture.py`).
+egress proxy, the capture browser and image downloads are tested against redirects,
+subresources and addresses that must be refused (`tests/unit/test_netguard.py`,
+`tests/unit/test_capture.py`, `tests/unit/test_image_download.py`); the decoder against
+truncated, oversized, damaged and unsupported files (`tests/unit/test_inspect.py`).
 What is not tested here: a real attacker, the production network, and the real APIs beyond
 the contract tests.
 
 ## Testing
 
-- Unit tests for the core, with Hypothesis properties for folding and scoring.
+- Unit tests for the core, with Hypothesis properties for folding, scoring and the
+  perceptual hashes (each ignores a change of brightness).
 - Parsers tested against files the synthetic world writes independently from the published
   formats; HTTP adapters tested against the synthetic server over real HTTP; the capture
   browser tested with a real headless Chromium against a local site.

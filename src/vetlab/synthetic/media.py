@@ -11,6 +11,10 @@ candidate gets something to find and something that only looks like them:
 - Savchyn: a forum thread doubting her Northgate dates, an article on the lawsuit, and a
   public profile repeating the claims from her CV.
 
+Images (drawn in images.py): Lishchynska sends a photo of her diploma; Ostapchuk's article
+carries a photo of his company's warehouse whose GPS tag says Belgorod; Savchyn sends a
+reference letter that was edited after it was photographed.
+
 Dates are given as days before "now", so the items always fall inside the window that
 monitoring reads.
 """
@@ -28,6 +32,8 @@ class Article:
     paragraphs: tuple[str, ...]
     language: str = "English"
     country: str = "Ukraine"
+    image: str | None = None  # a file under /media/ on the same site
+    caption: str = ""
 
 
 @dataclass(frozen=True)
@@ -91,12 +97,28 @@ class ScriptedHit:
 
 
 @dataclass(frozen=True)
+class ScriptedImage:
+    """An image the demo's analyst adds to the case, and what they decide about it. With
+    `via_hit`, it is downloaded from the page of the hit whose text contains that."""
+
+    name: str  # in images.IMAGES
+    file_name: str
+    provenance: str
+    depicts: str
+    note: str
+    relevant: bool
+    reason: str
+    via_hit: str | None = None
+
+
+@dataclass(frozen=True)
 class MediaScript:
     key: str
     emails: tuple[str, ...]
     profiles: tuple[str, ...]  # slugs on profiles.example, declared by the candidate
     hits: tuple[ScriptedHit, ...]
     breach_note: str | None = None
+    images: tuple[ScriptedImage, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -118,6 +140,13 @@ class Media:
 
 
 PROFILE_HOST = "profiles.example"
+# Files the fictional sites serve under /media/, and the synthetic image each one is.
+MEDIA_FILES = {"borei-warehouse.jpg": "warehouse"}
+REFERENCE_TEMPLATE = (
+    "letter_template",
+    "Northgate Signals reference letter template (forgery site)",
+    "Шаблон рекомендаційного листа, який пропонував сайт підробних документів; вересень 2026.",
+)
 
 
 def _articles() -> tuple[Article, ...]:
@@ -134,6 +163,8 @@ def _articles() -> tuple[Article, ...]:
                 "Taras Ostapchuk, who holds 35 percent, and by Severny Kontur JSC of Russia.",
                 "The company did not answer questions about how the Russian stake is managed.",
             ),
+            image="borei-warehouse.jpg",
+            caption="Borei Techpostach's warehouse, from the company's own page.",
         ),
         Article(
             "sport-daily.example",
@@ -337,6 +368,18 @@ def _scripts() -> tuple[MediaScript, ...]:
                     "Подяка за доповідь; нічого, що стосується ризиків.",
                 ),
             ),
+            images=(
+                ScriptedImage(
+                    "diploma",
+                    "diploma.jpg",
+                    "submitted",
+                    "document",
+                    "Фото диплома магістра, яке кандидатка надіслала разом з анкетою.",
+                    False,
+                    "Звичайне фото телефоном у Харкові: ознак редагування немає, мініатюра "
+                    "збігається із зображенням. Оригінал кандидатка показала на співбесіді.",
+                ),
+            ),
         ),
         MediaScript(
             "ostapchuk",
@@ -379,6 +422,19 @@ def _scripts() -> tuple[MediaScript, ...]:
             ),
             breach_note="Адресу кандидат указав в анкеті сам; витік перевірений HIBP, "
             "серед даних є паролі.",
+            images=(
+                ScriptedImage(
+                    "warehouse",
+                    "borei-warehouse.jpg",
+                    "found_online",
+                    "place",
+                    "Фото складу ТОВ «Борей Техпостач» зі статті Kyiv Ledger.",
+                    True,
+                    "GPS-метадані фото вказують на Бєлгород (РФ), березень 2025 р., а годинник "
+                    "камери йшов за московським часом; це підкріплює зв'язок компанії з Росією.",
+                    via_hit="drone-parts tender",
+                ),
+            ),
         ),
         MediaScript(
             "savchyn",
@@ -400,6 +456,19 @@ def _scripts() -> tuple[MediaScript, ...]:
                 ),
             ),
             breach_note="Адресу кандидатка вказала в анкеті сама; обидва витоки перевірені HIBP.",
+            images=(
+                ScriptedImage(
+                    "letter",
+                    "reference-letter.jpg",
+                    "submitted",
+                    "document",
+                    "Рекомендаційний лист від Northgate Signals, наданий кандидаткою.",
+                    True,
+                    "Лист збережено у Photoshop через два роки після зйомки; вбудована мініатюра "
+                    "показує іншу посаду й інші дати і не має печатки; сам лист майже збігається "
+                    "з шаблоном із сайту підробок. Дати з 2019 року суперечать Companies House.",
+                ),
+            ),
         ),
     )
 

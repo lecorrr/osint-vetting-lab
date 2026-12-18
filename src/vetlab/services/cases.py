@@ -22,6 +22,7 @@ from vetlab.db.tables import (
     Consent,
     Evidence,
     Hit,
+    Image,
     Match,
     Screening,
     Subject,
@@ -368,7 +369,8 @@ def latest_screening(session: Session, case_id: uuid.UUID) -> Screening | None:
 
 
 def approve_case(session: Session, actor: Actor, case_id: uuid.UUID, now: datetime) -> None:
-    """A supervisor's sign-off. Every match of the latest screening must be decided first."""
+    """A supervisor's sign-off. Every match of the latest screening, every monitoring hit
+    and every image must be decided first."""
     if not actor.is_supervisor:
         raise ForbiddenError("only a supervisor can approve a case")
     case = editable_case(session, actor, case_id)
@@ -397,6 +399,16 @@ def approve_case(session: Session, actor: Actor, case_id: uuid.UUID, now: dateti
     )
     if pending_hits:
         raise ConflictError(f"{pending_hits} monitoring hits still wait for a decision")
+    pending_images = (
+        session.scalar(
+            select(func.count())
+            .select_from(Image)
+            .where(Image.case_id == case.id, Image.status == "pending")
+        )
+        or 0
+    )
+    if pending_images:
+        raise ConflictError(f"{pending_images} images still wait for a decision")
     _stop_watch(session, case.id, "case_approved", actor.id, now)
     case.status = "approved"
     case.approved_by = actor.id

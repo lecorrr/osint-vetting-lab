@@ -8,8 +8,12 @@ import httpx
 
 from vetlab import __version__
 from vetlab.blobs import BlobStore
+from vetlab.core.images import Downloader, Inspector
 from vetlab.db.engine import SessionFactory, make_engine, make_session_factory
+from vetlab.imaging.countries import country_index
+from vetlab.imaging.inspect import LocalInspector
 from vetlab.services.captures import CaptureTools
+from vetlab.services.images import ImageTools
 from vetlab.services.monitoring import MonitorTools
 from vetlab.services.screening import ScreeningTools
 from vetlab.settings import Settings
@@ -17,6 +21,8 @@ from vetlab.sources import companies_house, courtlistener, feeds, gdelt, hibp, t
 from vetlab.sources.capture import BrowserCapturer, Capturer
 from vetlab.sources.capture_client import RemoteCapturer
 from vetlab.sources.http import HttpSource
+from vetlab.sources.images import ImageDownloader
+from vetlab.sources.imaging_client import RemoteImaging
 from vetlab.sources.netguard import UrlGuard
 
 USER_AGENT = f"osint-vetting-lab/{__version__} (pre-employment screening; consent recorded)"
@@ -30,6 +36,7 @@ class Wiring:
     tools: ScreeningTools
     monitor: MonitorTools
     captures: CaptureTools
+    images: ImageTools
 
 
 @dataclass
@@ -85,10 +92,15 @@ def wired(settings: Settings) -> Iterator[Wiring]:
                 base_url=settings.telegram_url,
             ),
         )
+        service = _capture_service(stack, settings)
         captures = CaptureTools(
-            blobs, settings.policy, _capturer(stack, settings), _wayback(clients)
+            blobs, settings.policy, _capturer(service, settings), _wayback(clients)
         )
-        yield Wiring(settings, make_session_factory(engine), blobs, tools, monitor, captures)
+        inspector, downloader = _imaging(service, settings)
+        images = ImageTools(blobs, settings.policy, inspector, downloader, country_index())
+        yield Wiring(
+            settings, make_session_factory(engine), blobs, tools, monitor, captures, images
+        )
 
 
 def _companies_house(clients: _Clients) -> companies_house.CompaniesHouse | None:
@@ -151,21 +163,37 @@ def _wayback(clients: _Clients) -> wayback.Wayback | None:
     )
 
 
-def _capturer(stack: ExitStack, settings: Settings) -> Capturer | None:
+def _capture_service(stack: ExitStack, settings: Settings) -> httpx.Client | None:
+    """A client for the capture service, when one is configured."""
+    if not (settings.capture_service_url and settings.capture_token):
+        return None
+    return stack.enter_context(
+        httpx.Client(
+            base_url=settings.capture_service_url,
+            timeout=httpx.Timeout(settings.capture_timeout_s + 30),
+            headers={
+                "User-Agent": USER_AGENT,
+                "Authorization": f"Bearer {settings.capture_token.get_secret_value()}",
+            },
+        )
+    )
+
+
+def _imaging(
+    service: httpx.Client | None, settings: Settings
+) -> tuple[Inspector, Downloader | None]:
+    """With a capture service, images are downloaded and decoded there, never here."""
+    if service is not None:
+        remote = RemoteImaging(service)
+        return remote, remote
+    return LocalInspector(), ImageDownloader(UrlGuard(), timeout_s=settings.capture_timeout_s)
+
+
+def _capturer(service: httpx.Client | None, settings: Settings) -> Capturer | None:
     if not settings.capture_enabled:
         return None
-    if settings.capture_service_url and settings.capture_token:
-        client = stack.enter_context(
-            httpx.Client(
-                base_url=settings.capture_service_url,
-                timeout=httpx.Timeout(settings.capture_timeout_s + 30),
-                headers={
-                    "User-Agent": USER_AGENT,
-                    "Authorization": f"Bearer {settings.capture_token.get_secret_value()}",
-                },
-            )
-        )
-        return RemoteCapturer(client)
+    if service is not None:
+        return RemoteCapturer(service)
     return BrowserCapturer(
         UrlGuard(),
         executable_path=settings.browser_path,

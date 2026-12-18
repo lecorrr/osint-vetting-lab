@@ -120,6 +120,15 @@ class _Handler(socketserver.BaseRequestHandler):
             return None
 
 
+def refusal(header: str, target: str) -> str:
+    """What the proxy's own answer, marked with BLOCKED_HEADER, means for a request."""
+    if header == "502":
+        return f"{target} could not be reached"
+    if header == "400":
+        return f"{target} led to a request the egress guard cannot read"
+    return f"{target} led to an address that is not allowed"
+
+
 def _read_head(client: socket.socket) -> tuple[bytes, bytes]:
     data = bytearray()
     while b"\r\n\r\n" not in data:

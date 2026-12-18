@@ -13,6 +13,8 @@ export TEST_DATABASE_ADMIN_URL TEST_OWNER_PASSWORD TEST_APP_PASSWORD
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its
 # packages and pytest plugins ahead of the virtual environment's.
 unexport PYTHONPATH
+# Recipes that put a database URL on the command line run silently (@) and say what they
+# do instead, so the passwords in the URL do not end up in the terminal or a CI log.
 
 help:
 	@echo "install   install dependencies from uv.lock"
@@ -62,16 +64,20 @@ env:
 
 db:
 	docker compose up --detach --wait postgres
-	VETLAB_DATABASE_URL=$(LOCAL_OWNER_URL) uv run vetlab db upgrade
+	@echo "uv run vetlab db upgrade  (as vetlab_owner)"
+	@VETLAB_DATABASE_URL=$(LOCAL_OWNER_URL) uv run vetlab db upgrade
 
 demo:
-	VETLAB_DATABASE_URL=$(LOCAL_DATABASE_URL) uv run vetlab demo --out out
+	@echo "uv run vetlab demo --out out  (as vetlab_app)"
+	@VETLAB_DATABASE_URL=$(LOCAL_DATABASE_URL) uv run vetlab demo --out out
 
 api:
-	VETLAB_DATABASE_URL=$(LOCAL_DATABASE_URL) uv run vetlab api
+	@echo "uv run vetlab api  (as vetlab_app)"
+	@VETLAB_DATABASE_URL=$(LOCAL_DATABASE_URL) uv run vetlab api
 
 monitor:
-	VETLAB_DATABASE_URL=$(LOCAL_DATABASE_URL) VETLAB_MONITORING_FILE=deploy/monitoring.yaml \
+	@echo "uv run vetlab monitor run-due  (as vetlab_app)"
+	@VETLAB_DATABASE_URL=$(LOCAL_DATABASE_URL) VETLAB_MONITORING_FILE=deploy/monitoring.yaml \
 		uv run vetlab monitor run-due
 
 up:

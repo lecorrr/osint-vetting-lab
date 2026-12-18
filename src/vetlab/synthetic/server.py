@@ -13,6 +13,7 @@ same adapters run against it by changing only their base URL:
   /feeds/{name}.rss, /feeds/{name}.atom                       news and forum feeds
   /wayback/wayback/available, /wayback/save[/status/{job}]    Wayback Machine
   /news/{slug}, /in/{slug}, /topic/{id}, /ua/{id}             pages, on *.example host names
+  /media/{file}                                               images on those pages
 
 The pages use host names under .example; the demo's capture resolves those to this server,
 so a saved page shows kyiv-ledger.example rather than a loopback address.
@@ -32,8 +33,8 @@ import uvicorn
 from fastapi import FastAPI, Form, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from vetlab.synthetic import files, media_files
-from vetlab.synthetic.media import Media
+from vetlab.synthetic import files, images, media_files
+from vetlab.synthetic.media import MEDIA_FILES, Media
 from vetlab.synthetic.world import World, build_world
 
 COMPANIES_HOUSE_PREFIX = "/companies-house"
@@ -182,6 +183,14 @@ def _archive_routes(app: FastAPI, world: World, now: Callable[[], datetime]) -> 
     )
     for path, render in pages:
         app.add_api_route(path, _page_route(media, render), methods=["GET"])
+
+    @app.get("/media/{file_name}")
+    def media_file(file_name: str) -> Response:
+        name = MEDIA_FILES.get(file_name)
+        if name is None:
+            return Response(status_code=404)
+        picture = images.image(name, now())
+        return Response(picture.data, media_type=picture.media_type)
 
 
 def _page_route(

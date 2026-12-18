@@ -314,6 +314,7 @@ class Finding(Base):
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]
     hit_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("hits.id", ondelete="SET NULL"))
+    image_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("images.id", ondelete="SET NULL"))
 
 
 class FindingEvidence(Base):
@@ -426,3 +427,48 @@ class Capture(Base):
     archive_note: Mapped[str | None]
     requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     captured_at: Mapped[datetime]
+
+
+class Image(Base):
+    __tablename__ = "images"
+    __table_args__ = (
+        Index("images_case", "case_id"),
+        Index("images_pending", "case_id", postgresql_where=text("status = 'pending'")),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"))
+    evidence_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("evidence.id"))
+    preview_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("evidence.id"))
+    thumbnail_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("evidence.id"))
+    provenance: Mapped[str]
+    depicts: Mapped[str]
+    source_url: Mapped[str | None]
+    note: Mapped[str]
+    file_name: Mapped[str]
+    format: Mapped[str]
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    facts: Mapped[dict[str, Any]]
+    signals: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    average_hash: Mapped[str]
+    difference_hash: Mapped[str]
+    perceptual_hash: Mapped[str]
+    hit_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("hits.id", ondelete="SET NULL"))
+    status: Mapped[str]
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None]
+    decision_note: Mapped[str | None]
+    added_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    added_at: Mapped[datetime]
+
+
+class ReferenceImage(Base):
+    __tablename__ = "reference_images"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    label: Mapped[str]
+    note: Mapped[str]
+    sha256: Mapped[str] = mapped_column(unique=True)
+    average_hash: Mapped[str]
+    difference_hash: Mapped[str]
+    perceptual_hash: Mapped[str]
+    added_at: Mapped[datetime]

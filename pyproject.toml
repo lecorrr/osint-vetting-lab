@@ -1,6 +1,6 @@
 [project]
 name = "osint-vetting-lab"
-version = "0.2.0"
+version = "0.3.0"
 description = "Pre-employment vetting workbench: consent-gated registry and sanctions screening, media monitoring, breach exposure, saved pages, graded findings and bilingual reports"
 readme = "README.md"
 license = "MIT"
@@ -72,6 +72,7 @@ max-args = 8
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S603", "PLR0913"]
 "src/vetlab/cli.py" = ["T20"]
+"scripts/**" = ["T20"]
 
 [tool.mypy]
 strict = true
@@ -108,7 +109,7 @@ source = ["vetlab"]
 omit = ["*/vetlab/db/migrations/*"]
 
 [tool.coverage.report]
-fail_under = 95
+fail_under = 96
 show_missing = true
 skip_covered = true
 exclude_also = ["if TYPE_CHECKING:", "@overload", "raise NotImplementedError"]
@@ -126,7 +127,7 @@ layers = [
     "vetlab.wiring",
     "vetlab.settings",
     "vetlab.services",
-    "vetlab.db | vetlab.sources | vetlab.reporting | vetlab.blobs | vetlab.synthetic",
+    "vetlab.db | vetlab.sources | vetlab.reporting | vetlab.blobs | vetlab.synthetic | vetlab.imaging",
     "vetlab.core",
     "vetlab.errors",
 ]
@@ -140,6 +141,7 @@ modules = [
     "vetlab.reporting",
     "vetlab.blobs",
     "vetlab.synthetic",
+    "vetlab.imaging",
 ]
 
 [[tool.importlinter.contracts]]
@@ -147,6 +149,6 @@ name = "Core has no I/O dependencies"
 type = "forbidden"
 source_modules = ["vetlab.core"]
 forbidden_modules = [
-    "alembic", "fastapi", "httpx", "jinja2", "playwright", "psycopg", "sqlalchemy", "typer",
+    "alembic", "fastapi", "httpx", "jinja2", "PIL", "playwright", "psycopg", "sqlalchemy", "typer",
     "uvicorn", "weasyprint", "yaml",
 ]

@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.3.0 (2026-12-18)
+
+Images.
+
+- Images in a case: a file the candidate submitted or the analyst saved
+  (`POST /v1/cases/{id}/images`), or one downloaded from the public page where it was found
+  (`.../images/download`), through the same egress guard as page captures. Each needs the
+  new consent scope `image_analysis`.
+- What the file says about itself: the camera, the software (EXIF and XMP, with the XMP
+  save history), when it was taken and when the file was saved again, and the GPS position
+  with the country it lies in. The country comes from Natural Earth's 1:50m outlines,
+  bundled, with Crimea as Ukraine; other countries within about 5 km are named.
+- Signals: editing software; a file saved again after it was taken; an embedded thumbnail
+  that no longer matches the picture (compared block by block, letterbox bars trimmed);
+  a position in or near a hostile state; GPS fields that give no position; no camera
+  metadata at all. Each is worded as a pointer, not a proof.
+- Perceptual hashes (average, difference and DCT) find near-duplicates within a case and
+  matches with a reference library of images known to be forged or reused. The library
+  keeps fingerprints only and is kept from the command line (`vetlab reference ...`).
+- Images are decoded only within limits (20 MB, 50 megapixels, five formats, 8-bit), and in
+  the Compose stack only in the capture service's container; the API keeps the original as
+  evidence and shows a PNG the decoder made. Truncated files are refused even after
+  WeasyPrint has switched on Pillow's lenient loading for the process.
+- Reverse image search: links to Google Lens, Bing Visual Search and TinEye for public
+  images that do not show a person, opened by hand. Yandex, in the plan, was dropped:
+  Ukraine has sanctioned it and blocks its sites.
+- Images are judged relevant or not with a reason; approval waits for every image. Relevant
+  ones draft findings: links to a hostile state, identity inconsistencies for submitted
+  documents, adverse media otherwise, citing the file, the differing thumbnail and the
+  mention whose page showed it.
+- The report has an Images section: facts, signs, a map link, reverse-search links or why
+  there are none, and the picture beside its embedded thumbnail when they differ. The
+  candidate's own photos are placed by country only; their coordinates stay in the
+  evidence.
+- `vetlab image inspect FILE [--json]` reads one file without a database.
+- The demo: a diploma photo (nothing to see), a warehouse photo whose GPS says Belgorod,
+  and a reference letter edited in Photoshop after it was photographed, whose thumbnail
+  shows another job title and no seal, and which matches a forged-letter template.
+- Every request body has a ceiling of 24 MB, checked before a route reads it: multipart
+  uploads used to be spooled whole first.
+- The capture service tells an unreachable site from a refused address.
+- The Makefile no longer prints database URLs with their passwords.
+- Schema migration 0003 only adds; 0.2 code keeps working against it during a deploy. A
+  policy file copied from 0.2 fails at startup until it defines the `images` source.
+
 ## 0.2.0 (2026-12-18)
 
 Monitoring, breach exposure and saved pages.

@@ -262,3 +262,63 @@ class CaptureOut(BaseModel):
     archived_at: datetime | None
     archive_note: str | None
     captured_at: datetime
+
+
+ImageProvenance = Literal["submitted", "found_online", "other"]
+ImageDepicts = Literal["document", "place", "object", "person", "other"]
+
+
+class ImageForm(BaseModel):
+    """The form fields sent with an uploaded image. Not `extra="forbid"`: the file itself
+    arrives as another field of the same form."""
+
+    provenance: ImageProvenance
+    depicts: ImageDepicts
+    note: LongText
+    source_url: UrlText | None = None
+    hit_id: uuid.UUID | None = None
+
+
+class ImageDownloadIn(_Request):
+    url: UrlText
+    depicts: ImageDepicts
+    note: LongText
+    hit_id: uuid.UUID | None = None
+
+
+class ImageDecisionIn(_Request):
+    relevant: bool
+    reason: LongText
+
+
+class SearchLinkOut(BaseModel):
+    engine: str
+    url: str
+
+
+class ImageOut(BaseModel):
+    id: uuid.UUID
+    provenance: str
+    depicts: str
+    source_url: str | None
+    note: str
+    file_name: str
+    format: str
+    width: int
+    height: int
+    facts: dict[str, Any]
+    signals: list[dict[str, Any]]
+    average_hash: str
+    difference_hash: str
+    perceptual_hash: str
+    evidence_id: uuid.UUID
+    preview_id: uuid.UUID
+    thumbnail_id: uuid.UUID | None
+    hit_id: uuid.UUID | None
+    reverse_search: list[SearchLinkOut]
+    reverse_search_withheld: str | None  # person, not_public
+    status: str
+    decided_by: uuid.UUID | None
+    decided_at: datetime | None
+    decision_note: str | None
+    added_at: datetime

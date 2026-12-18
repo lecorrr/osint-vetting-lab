@@ -14,6 +14,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from vetlab.core.claims import CHECK_CATEGORY
 from vetlab.core.risk import Policy, build_policy
 from vetlab.errors import ConfigError
+from vetlab.services.images import SOURCE as IMAGES
 from vetlab.services.monitoring import MONITOR_SOURCES, MonitoringConfig, build_monitoring
 from vetlab.services.screening import COMPANIES_HOUSE, COURTLISTENER, EDR, HIBP, OPENSANCTIONS
 from vetlab.sources import capture, gdelt, hibp, telegram, wayback
@@ -23,7 +24,16 @@ from vetlab.sources.courtlistener import BASE_URL as COURTLISTENER_URL
 # What the code consults and drafts into; a policy file must define all of them, so that a
 # copy made for an older version fails at startup instead of halfway through a screening.
 REQUIRED_SOURCES = frozenset(
-    {OPENSANCTIONS, EDR, COMPANIES_HOUSE, COURTLISTENER, HIBP, capture.SOURCE, *MONITOR_SOURCES}
+    {
+        OPENSANCTIONS,
+        EDR,
+        COMPANIES_HOUSE,
+        COURTLISTENER,
+        HIBP,
+        capture.SOURCE,
+        IMAGES,
+        *MONITOR_SOURCES,
+    }
 )
 REQUIRED_CATEGORIES = frozenset(
     {"sanctions", "pep", "adverse_court", "security_hygiene", "adverse_media"}

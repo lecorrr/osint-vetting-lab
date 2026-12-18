@@ -1,6 +1,6 @@
 """Assembling a case's report: what the latest screening found, what monitoring found,
-what the analyst decided, the findings and their risk, the pages saved, and every piece of
-evidence they rest on, numbered."""
+what the analyst decided, the findings and their risk, the pages saved, the images, and
+every piece of evidence they rest on, numbered."""
 
 import base64
 import uuid
@@ -13,6 +13,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from vetlab.blobs import BlobStore
+from vetlab.core.images import (
+    WARNINGS,
+    Depicts,
+    Provenance,
+    SignalCode,
+    exif_time,
+    reverse_search_links,
+    reverse_search_withheld,
+)
 from vetlab.core.risk import Label, Level, Policy, RatedFinding, summarize
 from vetlab.db.tables import (
     Capture,
@@ -22,6 +31,7 @@ from vetlab.db.tables import (
     Evidence,
     Finding,
     Hit,
+    Image,
     Match,
     MonitorRun,
     Subject,
@@ -152,6 +162,7 @@ def build_report(
     capture_items = [
         _capture(c, users, numbering, _preview(blobs, shots.get(c.screenshot_id))) for c in captures
     ]
+    image_items = _images(session, case.id, users, numbering, blobs)
     consent_document = numbering.ref(consent.document_id) if consent else None
     evidence = _evidence(session, numbering)
     return model.ReportData(
@@ -200,6 +211,7 @@ def build_report(
         evidence=evidence,
         monitoring=monitoring,
         captures=capture_items,
+        images=image_items,
     )
 
 
@@ -521,4 +533,162 @@ def _capture(
         archived_at=capture.archived_at,
         archive_note=capture.archive_note,
         requested_by=users.get(capture.requested_by, "?"),
+    )
+
+
+def _images(
+    session: Session,
+    case_id: uuid.UUID,
+    users: Mapping[uuid.UUID, str],
+    numbering: _Numbering,
+    blobs: BlobStore | None,
+) -> list[model.ImageItem]:
+    rows = list(
+        session.scalars(
+            select(Image).where(Image.case_id == case_id).order_by(Image.added_at, Image.id)
+        )
+    )
+    if not rows:
+        return []
+    previews = [r.preview_id for r in rows] + [r.thumbnail_id for r in rows if r.thumbnail_id]
+    digests = {
+        evidence_id: digest
+        for evidence_id, digest in session.execute(
+            select(Evidence.id, Evidence.sha256).where(Evidence.id.in_(previews))
+        )
+    }
+    hit_ids = [r.hit_id for r in rows if r.hit_id]
+    titles = {
+        hit_id: title
+        for hit_id, title in session.execute(select(Hit.id, Hit.title).where(Hit.id.in_(hit_ids)))
+    }
+    return [_image(row, users, numbering, _Pictures(blobs, digests), titles) for row in rows]
+
+
+@dataclass(frozen=True)
+class _Pictures:
+    blobs: BlobStore | None
+    digests: Mapping[uuid.UUID, str]
+
+    def base64(self, evidence_id: uuid.UUID | None) -> str:
+        """A stored PNG as base64, read through the store's integrity check; empty without
+        a store. The PNG was encoded by the inspector, so it is embedded as it is."""
+        digest = self.digests.get(evidence_id) if evidence_id else None
+        if self.blobs is None or digest is None:
+            return ""
+        return base64.b64encode(self.blobs.get(digest)).decode("ascii")
+
+
+def _image(
+    image: Image,
+    users: Mapping[uuid.UUID, str],
+    numbering: _Numbering,
+    pictures: _Pictures,
+    titles: Mapping[uuid.UUID, str],
+) -> model.ImageItem:
+    provenance, depicts = Provenance(image.provenance), Depicts(image.depicts)
+    codes = {entry["code"] for entry in image.signals}
+    differs = SignalCode.THUMBNAIL_DIFFERS.value in codes and image.thumbnail_id is not None
+    return model.ImageItem(
+        file_name=image.file_name,
+        provenance=image.provenance,
+        depicts=image.depicts,
+        note=image.note,
+        source_url=image.source_url,
+        hit_title=titles.get(image.hit_id) if image.hit_id else None,
+        format=image.format,
+        width=image.width,
+        height=image.height,
+        size_bytes=int(image.facts.get("size_bytes", 0)),
+        facts=_image_facts(image),
+        map_url=None if _private(image) else _map_url(image.facts.get("gps")),
+        signals=[
+            model.ImageSignalItem(
+                str(entry["code"]),
+                {k: str(v) for k, v in dict(entry.get("values", {})).items()},
+                SignalCode(entry["code"]) in WARNINGS,
+            )
+            for entry in image.signals
+        ],
+        search_links=[
+            (link.engine, link.url)
+            for link in reverse_search_links(provenance, depicts, image.source_url)
+        ],
+        search_withheld=reverse_search_withheld(provenance, depicts),
+        status=image.status,
+        decided_by=users.get(image.decided_by) if image.decided_by else None,
+        decided_at=image.decided_at,
+        decision_note=image.decision_note,
+        added_by=users.get(image.added_by, "?"),
+        added_at=image.added_at,
+        evidence=numbering.ref(image.evidence_id) or "",
+        thumbnail_evidence=numbering.ref(image.thumbnail_id) if differs else None,
+        preview=pictures.base64(image.preview_id),
+        thumbnail=pictures.base64(image.thumbnail_id) if differs else None,
+    )
+
+
+def _image_facts(image: Image) -> list[tuple[str, str | Label]]:
+    facts = image.facts
+    shown: list[tuple[str, str | Label]] = []
+    camera = " ".join(p for p in (facts.get("camera_make"), facts.get("camera_model")) if p)
+    if camera:
+        shown.append(("camera", camera))
+    shown += [(key, str(facts[key])) for key in ("software", "creator_tool") if facts.get(key)]
+    if facts.get("history"):
+        shown.append(("history", "; ".join(facts["history"])))
+    if facts.get("taken_at"):
+        shown.append(("taken_at", _exif_when(facts["taken_at"], facts.get("offset"))))
+    if facts.get("modified_at"):
+        shown.append(("modified_at", _exif_when(facts["modified_at"], None)))
+    gps = facts.get("gps")
+    if gps and _private(image):
+        shown.append(("gps", WITHHELD_POSITION))
+    elif gps:
+        altitude = gps.get("altitude_m")
+        shown.append(
+            (
+                "gps",
+                f"{gps['lat']:.5f}, {gps['lon']:.5f}"
+                + (f", {altitude} m" if altitude is not None else ""),
+            )
+        )
+    place = facts.get("place") or {}
+    if place.get("names"):
+        shown.append(("country", Label(*place["names"])))
+    if facts.get("decoder_notes"):
+        shown.append(("decoder_notes", "; ".join(facts["decoder_notes"])))
+    shown.append(
+        (
+            "fingerprints",
+            f"a {image.average_hash} / d {image.difference_hash} / p {image.perceptual_hash}",
+        )
+    )
+    return shown
+
+
+WITHHELD_POSITION = Label(
+    "не показано: це власне фото кандидата; координати збережено в доказах",
+    "not shown: the candidate's own photo; the coordinates are kept in the evidence",
+)
+
+
+def _private(image: Image) -> bool:
+    """A photo the candidate sent usually shows where they live: the report gives its
+    country, not its coordinates."""
+    return image.provenance == Provenance.SUBMITTED.value
+
+
+def _exif_when(text: str, offset: str | None) -> str:
+    moment = exif_time(text)
+    shown = f"{moment:%Y-%m-%d %H:%M:%S}" if moment else text
+    return f"{shown} ({offset})" if offset else shown
+
+
+def _map_url(gps: Any) -> str | None:
+    if not isinstance(gps, dict):
+        return None
+    lat, lon = float(gps["lat"]), float(gps["lon"])
+    return (
+        f"https://www.openstreetmap.org/?mlat={lat:.6f}&mlon={lon:.6f}#map=15/{lat:.6f}/{lon:.6f}"
     )

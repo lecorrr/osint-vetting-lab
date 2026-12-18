@@ -1,5 +1,5 @@
 """The whole workflow on the fictional world: import, three cases, screening, monitoring,
-page captures, review, findings, approval and reports in both languages.
+page captures, images, review, findings, approval and reports in both languages.
 
 The synthetic sources run on a loopback port and the real adapters talk to them over
 HTTP, so the demo exercises the same code a real screening does. The analyst's decisions
@@ -15,24 +15,40 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from urllib.parse import urljoin
 
 import httpx
 from pydantic import SecretStr
 from sqlalchemy.orm import Session
 
+from vetlab.core.images import Depicts, Provenance
 from vetlab.core.model import ClaimRole
-from vetlab.errors import NotFoundError, SourceError
+from vetlab.errors import ConflictError, NotFoundError, SourceError
 from vetlab.reporting.render import render_pdf
-from vetlab.services import captures, cases, hits, imports, monitoring, review, screening, users
+from vetlab.services import (
+    captures,
+    cases,
+    hits,
+    images,
+    imports,
+    monitoring,
+    references,
+    review,
+    screening,
+    users,
+)
 from vetlab.services.cases import ConsentInput, Document, NewCase, NewClaim, NewSubject
+from vetlab.services.images import NewImage
 from vetlab.services.monitoring import FeedConfig, MonitoringConfig, WatchInput
 from vetlab.services.reports import render_report
 from vetlab.services.users import Actor, Role
 from vetlab.settings import Settings
 from vetlab.sources.capture import BrowserCapturer
 from vetlab.sources.download import download
+from vetlab.sources.images import ImageDownloader
 from vetlab.sources.netguard import UrlGuard, loopback
-from vetlab.synthetic.media import PROFILE_HOST, MediaScript
+from vetlab.synthetic import images as synthetic_images
+from vetlab.synthetic.media import PROFILE_HOST, REFERENCE_TEMPLATE, MediaScript
 from vetlab.synthetic.server import HIBP_KEY, RunningServer, serve_in_background
 from vetlab.synthetic.world import Candidate, World, build_world
 from vetlab.wiring import Wiring, wired
@@ -63,6 +79,8 @@ class CaseOutcome:
     relevant_hits: int = 0
     captures: int = 0
     capture_problem: str | None = None
+    images: int = 0
+    relevant_images: int = 0
 
 
 @dataclass(frozen=True)
@@ -103,6 +121,7 @@ def run_demo(
             wiring = _synthetic_wiring(base, world, server)
             _import_world(wiring, server, clock)
             analyst, supervisor = _demo_users(wiring, clock)
+            _reference_library(wiring, clock)
             return [
                 _run_case(wiring, world, server, candidate, (analyst, supervisor), out, clock)
                 for candidate in world.candidates
@@ -110,9 +129,10 @@ def run_demo(
 
 
 def _synthetic_wiring(wiring: Wiring, world: World, server: RunningServer) -> Wiring:
-    """Monitoring reads the fictional feeds and channels, and captures open pages on the
-    fictional sites, which all resolve to the synthetic server and nowhere else. The
-    browser runs without its sandbox here because it opens only those pages."""
+    """Monitoring reads the fictional feeds and channels, and captures and image downloads
+    open pages on the fictional sites, which all resolve to the synthetic server and
+    nowhere else. The browser runs without its sandbox here because it opens only those
+    pages."""
 
     def resolve(host: str, port: int) -> list[str]:
         return ["127.0.0.1"] if host.endswith(".example") or host == "127.0.0.1" else []
@@ -121,8 +141,9 @@ def _synthetic_wiring(wiring: Wiring, world: World, server: RunningServer) -> Wi
         feeds=tuple(FeedConfig(f.name, server.feed(f.name, f.kind)) for f in world.media.feeds),
         telegram_channels=world.media.channels,
     )
+    guard = UrlGuard(rule=loopback, resolver=resolve, ports=None)
     capturer = BrowserCapturer(
-        UrlGuard(rule=loopback, resolver=resolve, ports=None),
+        guard,
         executable_path=wiring.settings.browser_path,
         sandbox=False,
         timeout_s=wiring.settings.capture_timeout_s,
@@ -131,6 +152,7 @@ def _synthetic_wiring(wiring: Wiring, world: World, server: RunningServer) -> Wi
         wiring,
         monitor=replace(wiring.monitor, config=config),
         captures=replace(wiring.captures, capturer=capturer),
+        images=replace(wiring.images, downloader=ImageDownloader(guard)),
     )
 
 
@@ -159,6 +181,24 @@ def _demo_users(wiring: Wiring, clock: Callable[[], datetime]) -> tuple[Actor, A
             except NotFoundError:
                 found.append(users.create_user(session, name, role, clock())[0])
     return found[0], found[1]
+
+
+def _reference_library(wiring: Wiring, clock: Callable[[], datetime]) -> None:
+    """The operator's library holds one forged-letter template; only its hashes are kept."""
+    name, label, note = REFERENCE_TEMPLATE
+    template = synthetic_images.image(name, clock())
+    try:
+        with wiring.sessions.begin() as session:
+            references.add_reference(
+                session,
+                template.data,
+                label=label,
+                note=note,
+                inspector=wiring.images.inspector,
+                now=clock(),
+            )
+    except ConflictError:
+        pass  # added by an earlier run of the demo on this database
 
 
 def _run_case(
@@ -191,6 +231,7 @@ def _run_case(
     with wiring.sessions.begin() as session:
         decided = _decide(session, analyst, case_id, candidate, script, clock)
     monitored = _monitor(wiring, analyst, case_id, script, profiles, clock)
+    imaged = _images(wiring, analyst, case_id, script, clock)
     with wiring.sessions.begin() as session:
         review.draft_findings(session, analyst, case_id, policy, clock())
     with wiring.sessions.begin() as session:
@@ -217,6 +258,8 @@ def _run_case(
         monitored.relevant,
         monitored.captures,
         monitored.problem,
+        len(script.images),
+        imaged,
     )
 
 
@@ -266,6 +309,53 @@ def _monitor(
             problem = str(error)
     captures.refresh_archives(wiring.sessions, wiring.captures.wayback, clock)
     return _Monitored(total, relevant, unexpected, saved, problem)
+
+
+def _images(
+    wiring: Wiring,
+    analyst: Actor,
+    case_id: uuid.UUID,
+    script: MediaScript,
+    clock: Callable[[], datetime],
+) -> int:
+    """The scripted images: submitted ones come from the candidate, found ones are
+    downloaded from the page of the hit that showed them. Returns how many are relevant."""
+    relevant = 0
+    for scripted in script.images:
+        new = NewImage(
+            Provenance(scripted.provenance),
+            Depicts(scripted.depicts),
+            scripted.note,
+            scripted.file_name,
+        )
+        with wiring.sessions.begin() as session:
+            if scripted.via_hit is not None:
+                hit = next(
+                    h
+                    for h in hits.list_hits(session, analyst, case_id)
+                    if scripted.via_hit in f"{h.title}\n{h.snippet}" and h.url
+                )
+                url = urljoin(hit.url or "", f"/media/{scripted.file_name}")
+                found = replace(new, source_url=url, hit_id=hit.id)
+                image = images.download_image(
+                    session, analyst, case_id, found, wiring.images, clock()
+                )
+            else:
+                data = synthetic_images.image(scripted.name, clock()).data
+                image = images.add_image(
+                    session, analyst, case_id, data, new, wiring.images, clock()
+                )
+            images.decide_image(
+                session,
+                analyst,
+                case_id,
+                image.id,
+                relevant=scripted.relevant,
+                reason=scripted.reason,
+                now=clock(),
+            )
+        relevant += int(scripted.relevant)
+    return relevant
 
 
 def _new_case(
