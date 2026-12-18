@@ -1,0 +1,139 @@
+# Vetting policy: risk levels, the likelihood-by-impact matrix, risk categories, how
+# reliable each source is and which consent scope it needs. Copy this file, change it and
+# point VETLAB_POLICY_FILE at the copy. It is validated at startup: unknown or missing keys
+# stop the program.
+version: 1
+
+levels:  # lowest first
+  - id: low
+    label: {uk: Низький, en: Low}
+    handling:
+      uk: Додаткових дій не пропонується.
+      en: No further action suggested.
+  - id: medium
+    label: {uk: Середній, en: Medium}
+    handling:
+      uk: Обговорити виявлене з кандидатом до ухвалення рішення.
+      en: Discuss the findings with the candidate before a decision.
+  - id: high
+    label: {uk: Високий, en: High}
+    handling:
+      uk: Передати офіцеру безпеки до будь-якої пропозиції роботи.
+      en: Refer to the security officer before any offer.
+  - id: critical
+    label: {uk: Критичний, en: Critical}
+    handling:
+      uk: Передати офіцеру безпеки; доступ до чутливої інформації не надавати до завершення перевірки.
+      en: Refer to the security officer; grant no access to sensitive information until the review ends.
+
+# Rows are likelihood 1 (rare) to 5 (almost certain); columns are impact 1 (minor) to 5 (severe).
+matrix:
+  - [low, low, low, low, medium]
+  - [low, low, medium, medium, high]
+  - [low, medium, medium, high, high]
+  - [low, medium, high, high, critical]
+  - [medium, high, high, critical, critical]
+
+# Likelihood and impact are the defaults for findings drafted from screening results;
+# the analyst adjusts them per finding.
+categories:
+  sanctions:
+    label: {uk: Санкції та списки спостереження, en: Sanctions and watch lists}
+    likelihood: 4
+    impact: 5
+  hostile_state:
+    label: {uk: Зв'язки з державою-агресором, en: Links to a hostile state}
+    likelihood: 3
+    impact: 5
+  pep:
+    label: {uk: Публічно значуща особа, en: Politically exposed person}
+    likelihood: 2
+    impact: 3
+  adverse_court:
+    label: {uk: Несприятливі судові записи, en: Adverse court records}
+    likelihood: 3
+    impact: 3
+  financial_distress:
+    label: {uk: Фінансові труднощі, en: Financial distress}
+    likelihood: 2
+    impact: 2
+  identity:
+    label: {uk: Невідповідності в особі чи історії, en: Identity or history inconsistencies}
+    likelihood: 4
+    impact: 4
+  undisclosed_interest:
+    label: {uk: Незадекларовані бізнес-інтереси, en: Undisclosed business interests}
+    likelihood: 4
+    impact: 4
+  security_hygiene:
+    label: {uk: Цифрова гігієна, en: Security hygiene}
+    likelihood: 2
+    impact: 3
+  adverse_media:
+    label: {uk: Несприятливі згадки в медіа, en: Adverse media}
+    likelihood: 3
+    impact: 3
+
+# Reliability is the Admiralty grade A-F. Registers get B, not A: companies file their own
+# data and registrars do not verify it. News is C, public channels D, and a page saved from
+# the web F (cannot be judged) until the analyst knows who runs it.
+sources:
+  opensanctions:
+    label: {uk: OpenSanctions (санкції та ПЗО), en: OpenSanctions (sanctions and PEPs)}
+    reliability: B
+    consent_scope: sanctions_pep
+  ua_edr:
+    label: {uk: Єдиний державний реєстр (ЄДР), en: Ukraine Unified State Register (EDR)}
+    reliability: B
+    consent_scope: company_registers
+  gb_companies_house:
+    label: {uk: Companies House (Велика Британія), en: Companies House (United Kingdom)}
+    reliability: B
+    consent_scope: company_registers
+  us_courtlistener:
+    label: {uk: CourtListener (суди США), en: CourtListener (United States courts)}
+    reliability: B
+    consent_scope: court_records
+  hibp:
+    label: {uk: Have I Been Pwned (витоки даних), en: Have I Been Pwned (data breaches)}
+    reliability: B
+    consent_scope: breach_exposure
+  gdelt:
+    label: {uk: GDELT (новини світу), en: GDELT (world news)}
+    reliability: C
+    consent_scope: media
+  feeds:
+    label: {uk: Стрічки новин і форумів, en: News and forum feeds}
+    reliability: C
+    consent_scope: media
+  telegram:
+    label: {uk: Публічні канали Telegram, en: Public Telegram channels}
+    reliability: D
+    consent_scope: media
+  web_capture:
+    label: {uk: Збережені вебсторінки, en: Saved web pages}
+    reliability: F
+    consent_scope: web_pages
+
+consent_scopes:
+  sanctions_pep:
+    uk: Санкційні списки та списки публічно значущих осіб
+    en: Sanctions lists and politically exposed persons
+  company_registers:
+    uk: Реєстри юридичних осіб, засновників і керівників
+    en: Registers of companies, their owners and officers
+  court_records:
+    uk: Судові рішення та справи
+    en: Court decisions and cases
+  breach_exposure:
+    uk: Пошук задекларованих адрес електронної пошти у відомих витоках даних
+    en: Declared email addresses in known data breaches
+  media:
+    uk: Моніторинг новин, форумів і публічних каналів
+    en: Monitoring of news, forums and public channels
+  web_pages:
+    uk: Збереження публічних вебсторінок і профілів як доказів
+    en: Saving public web pages and profiles as evidence
+
+# Organisations registered in these countries are flagged when linked to the candidate.
+hostile_states: [RU, BY, IR, KP]

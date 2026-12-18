@@ -1,0 +1,7 @@
+# gitleaks' default rules, plus the placeholder credentials the synthetic sources accept.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder keys for the synthetic sources and the tests"
+regexes = ['''^synthetic(-key|-token)?$''']

@@ -1,0 +1,67 @@
+@page {
+  size: A4;
+  margin: 18mm 16mm 20mm 16mm;
+  @top-left { font-size: 8pt; color: #555; }
+  @top-right { font-size: 8pt; color: #8a1c1c; }
+  @bottom-right { font-size: 8pt; color: #555; }
+}
+html { font-family: "DejaVu Sans", "Noto Sans", sans-serif; font-size: 9.5pt; color: #1b1b1b; line-height: 1.38; }
+body { margin: 0; }
+h1 { font-size: 18pt; margin: 0 0 2mm; letter-spacing: -0.2pt; }
+h2 { font-size: 12.5pt; margin: 7mm 0 2.5mm; padding-bottom: 1mm; border-bottom: 1.5px solid #1b1b1b; break-after: avoid; }
+h3 { font-size: 10.5pt; margin: 4mm 0 1.5mm; break-after: avoid; }
+p { margin: 0 0 2mm; }
+.muted { color: #5f6368; }
+.small { font-size: 8.3pt; }
+.mono { font-family: "DejaVu Sans Mono", monospace; font-size: 7.6pt; word-break: break-all; }
+.draft { border: 2px solid #b3261e; color: #b3261e; font-weight: bold; padding: 2mm 3mm; margin: 3mm 0; text-align: center; letter-spacing: 0.5pt; }
+.meta { display: flex; justify-content: space-between; margin-bottom: 3mm; }
+table { width: 100%; border-collapse: collapse; margin: 1mm 0 3mm; }
+th, td { text-align: left; vertical-align: top; padding: 1.4mm 2mm; border-bottom: 0.6px solid #d0d4d9; }
+th { font-weight: bold; background: #f1f3f5; font-size: 8.6pt; }
+table.kv th { width: 34%; background: none; font-weight: normal; color: #5f6368; }
+tr { break-inside: avoid; }
+.summary { border: 1px solid #c9cdd2; border-left: 6px solid #9aa0a6; padding: 3mm 4mm; margin: 2mm 0 3mm; break-inside: avoid; }
+.summary.low { border-left-color: #2e7d32; }
+.summary.medium { border-left-color: #c59100; }
+.summary.high { border-left-color: #e65100; }
+.summary.critical { border-left-color: #b3261e; }
+.summary .level { font-size: 14pt; font-weight: bold; }
+.pill { display: inline-block; padding: 0.3mm 2mm; border-radius: 2mm; font-size: 8pt; font-weight: bold; color: #fff; background: #9aa0a6; }
+.pill.low { background: #2e7d32; }
+.pill.medium { background: #c59100; }
+.pill.high { background: #e65100; }
+.pill.critical { background: #b3261e; }
+.pill.confirmed { background: #1f5fa8; }
+.pill.rejected { background: #6b7280; }
+.pill.pending { background: #a16207; }
+.pill.discrepancy { background: #b3261e; }
+.pill.not_verifiable { background: #6b7280; }
+.finding { border: 1px solid #d0d4d9; padding: 2.5mm 3.5mm; margin: 0 0 3mm; break-inside: avoid; }
+.finding .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1mm; }
+.finding .title { font-weight: bold; font-size: 10.2pt; }
+.finding .facts { color: #3c4043; font-size: 8.4pt; margin-top: 1.5mm; }
+.matrix { width: auto; margin-top: 2mm; }
+.matrix td, .matrix th { width: 14mm; height: 9mm; text-align: center; vertical-align: middle; border: 1px solid #fff; padding: 0; }
+.matrix th { background: none; color: #5f6368; font-weight: normal; }
+.matrix td { font-weight: bold; font-size: 10pt; }
+.matrix td.low { background: #d8ecd9; }
+.matrix td.medium { background: #f8e7b0; }
+.matrix td.high { background: #f9cfae; }
+.matrix td.critical { background: #f3b3ae; }
+.match { border-top: 0.6px solid #d0d4d9; padding: 2mm 0; break-inside: avoid; }
+.match .head { display: flex; justify-content: space-between; }
+.match .title { font-weight: bold; }
+ul.reasons { margin: 1mm 0 1mm 4mm; padding: 0; }
+ul.reasons li { margin: 0; }
+.note { background: #f6f7f9; padding: 1.5mm 2.5mm; margin-top: 1.2mm; }
+.claim { margin-bottom: 3mm; break-inside: avoid; }
+.sign { display: flex; gap: 10mm; margin-top: 6mm; }
+.sign div { flex: 1; border-top: 1px solid #1b1b1b; padding-top: 1.5mm; }
+.pill.relevant { background: #b3261e; }
+.pill.irrelevant { background: #6b7280; }
+.excerpt { border-left: 2px solid #c9cdd2; padding-left: 2.5mm; margin: 1mm 0; }
+.capture { border: 1px solid #d0d4d9; padding: 2.5mm 3.5mm; margin: 0 0 3mm; }
+.capture table { break-after: avoid; }
+.capture .title { font-weight: bold; }
+img.shot { break-inside: avoid; display: block; width: 100%; max-height: 110mm; object-fit: contain; object-position: top; border: 1px solid #d0d4d9; margin-top: 2mm; }

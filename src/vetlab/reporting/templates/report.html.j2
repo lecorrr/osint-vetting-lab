@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ t("title") }} {{ data.reference }}</title>
+<style>{{ css | safe }}</style>
+<style>
+@page {
+  @top-left { content: "{{ (t("reference") ~ ": " ~ data.reference) | css_string }}"; }
+  @top-right { content: "{{ t("confidential_short") | css_string }}"; }
+  @bottom-right { content: "{{ t("page") | css_string }} " counter(page) " / " counter(pages); }
+}
+</style>
+</head>
+<body>
+
+<h1>{{ t("title") }}</h1>
+<div class="meta muted small">
+  <span>{{ t("reference") }}: <strong>{{ data.reference }}</strong></span>
+  <span>{{ t("generated") }}: {{ data.generated_at | when }}</span>
+</div>
+<p class="small" style="color:#8a1c1c">{{ t("confidential") }}</p>
+{% if not data.approved %}<div class="draft">{{ t("draft") }}</div>{% endif %}
+
+<h2>{{ t("summary") }}</h2>
+{% if data.overall %}
+<div class="summary {{ data.overall.id }}">
+  <div class="muted small">{{ t("overall") }}</div>
+  <div class="level">{{ data.overall.label | label }}</div>
+  <p>{{ data.overall.handling | label }}</p>
+</div>
+{% else %}
+<div class="summary low">
+  <div class="muted small">{{ t("overall") }}</div>
+  <div class="level">{{ t("no_findings") }}</div>
+</div>
+{% endif %}
+<p class="small muted">{{ t("decision_support") }}</p>
+
+<h2>{{ t("case") }}</h2>
+<table class="kv">
+  <tr><th>{{ t("position") }}</th><td>{{ data.position }}</td></tr>
+  <tr><th>{{ t("purpose") }}</th><td>{{ data.purpose }}</td></tr>
+  <tr><th>{{ t("legal_basis") }}</th><td>{{ data.legal_basis }}</td></tr>
+  <tr><th>{{ t("consent") }}</th><td>{% if data.consent_given_on %}{{ t("consent_given") }} {{ data.consent_given_on | day }}{% if data.consent_document %}; {{ t("consent_document") }}: {{ data.consent_document }}{% endif %}{% else %}{{ t("none") }}{% endif %}</td></tr>
+  <tr><th>{{ t("consent_scope") }}</th><td>{% for scope in data.consent_scopes %}{{ scope | label }}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>
+  <tr><th>{{ t("analyst") }}</th><td>{{ data.analyst }}</td></tr>
+  <tr><th>{{ t("approver") }}</th><td>{% if data.approver %}{{ data.approver }}, {{ data.approved_at | when }}{% else %}-{% endif %}</td></tr>
+  <tr><th>{{ t("retention") }}</th><td>{{ data.retention_until | day }}</td></tr>
+</table>
+
+<h2>{{ t("subject") }}</h2>
+<table class="kv">
+  <tr><th>{{ t("name") }}</th><td>{{ data.subject_name }}</td></tr>
+  {% if data.subject_latin %}<tr><th>{{ t("latin") }}</th><td>{{ data.subject_latin }}</td></tr>{% endif %}
+  <tr><th>{{ t("birth_date") }}</th><td>{{ data.birth_date | day }}</td></tr>
+  <tr><th>{{ t("citizenship") }}</th><td>{{ data.citizenships | join(", ") }}</td></tr>
+  <tr><th>{{ t("declared_interests") }}</th><td>{{ t("declared_none") if data.declared_no_interests else t("declared_listed") }}</td></tr>
+  {% if data.emails %}<tr><th>{{ t("emails") }}</th><td>{{ data.emails | join(", ") }}</td></tr>{% endif %}
+  {% if data.profiles %}<tr><th>{{ t("profiles") }}</th><td class="mono">{% for url in data.profiles %}{{ url }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
+</table>
+
+<h2>{{ t("findings") }}</h2>
+{% for finding in data.findings %}
+<div class="finding">
+  <div class="head">
+    <span class="title">{{ finding.number }}. {{ finding.title | label }}</span>
+    <span class="pill {{ finding.level_id }}">{{ finding.level | label }}</span>
+  </div>
+  <p>{{ finding.statement | label }}</p>
+  <div class="facts">
+    {{ t("category") }}: {{ finding.category | label }} &middot;
+    {{ t("grade") }}: <strong>{{ finding.reliability }}{{ finding.credibility }}</strong>
+    ({{ finding.reliability | reliability }}; {{ finding.credibility | credibility }}) &middot;
+    {{ t("likelihood") }} {{ finding.likelihood }} &times; {{ t("impact") }} {{ finding.impact }} &middot;
+    {{ t("evidence") }}: {{ finding.evidence | join(", ") }}
+  </div>
+</div>
+{% else %}
+<p>{{ t("no_findings") }}</p>
+{% endfor %}
+
+<h3>{{ t("matrix") }}</h3>
+<table class="matrix">
+  {% for row in data.matrix %}
+  <tr>
+    <th>{{ 6 - loop.index }}</th>
+    {% for count, level in row %}<td class="{{ level }}">{{ count if count else "" }}</td>{% endfor %}
+  </tr>
+  {% endfor %}
+  <tr><th></th>{% for impact in range(1, 6) %}<th>{{ impact }}</th>{% endfor %}</tr>
+</table>
+<p class="small muted">{{ t("likelihood") }} &uarr; &middot; {{ t("impact") }} &rarr;. {{ t("matrix_note") }}</p>
+
+<h2>{{ t("history") }}</h2>
+{% for claim in data.claims %}
+<div class="claim">
+  <h3>{{ claim.organisation }} ({{ claim.country }}{% if claim.registration_number %}, {{ claim.registration_number }}{% endif %})</h3>
+  <p class="small">{{ t("role") }}: {{ claim.role | role }}{% if claim.position_title %} ({{ claim.position_title }}){% endif %} &middot;
+     {{ t("period") }}: {{ claim.start | day }} - {{ claim.end | day if claim.end else "..." }}</p>
+  <table>
+    {% for check in claim.checks %}
+    <tr>
+      <td style="width:28%"><span class="pill {{ check.outcome }}">{{ check.outcome | outcome }}</span></td>
+      <td>{{ check | check }}{% if check.severity %} <span class="muted small">({{ check.severity | severity }})</span>{% endif %}</td>
+      <td style="width:10%">{{ check.evidence or "" }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% else %}
+<p>{{ t("none") }}</p>
+{% endfor %}
+{% if data.other_checks %}
+<h3>{{ t("other_checks") }}</h3>
+<table>
+  {% for check in data.other_checks %}
+  <tr>
+    <td style="width:28%"><span class="pill {{ check.outcome }}">{{ check.outcome | outcome }}</span></td>
+    <td>{{ check | check }}{% if check.severity %} <span class="muted small">({{ check.severity | severity }})</span>{% endif %}</td>
+    <td style="width:10%">{{ check.evidence or "" }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+<h2>{{ t("matches") }}</h2>
+<p class="small muted">{{ t("matches_note") }}</p>
+{% for match in data.matches %}
+<div class="match">
+  <div class="head">
+    <span class="title">{{ match.title }}</span>
+    <span><span class="pill {{ match.status }}">{{ match.status | status }}</span></span>
+  </div>
+  <div class="small muted">{{ match.source | label }} &middot; {{ t("score") }} {{ match.score }} ({{ match.band | band }}) &middot; {{ match.evidence }}</div>
+  {% if match.link %}<div class="small">{{ t("how_linked") }}: {% for relation, text in match.link %}{{ relation | role }}: {{ text }}{% if not loop.last %} → {% endif %}{% endfor %}</div>{% endif %}
+  <table class="kv small">
+    {% for key, value in match.facts %}<tr><th>{{ key | fact }}</th><td>{{ value | fact_value(key) }}</td></tr>{% endfor %}
+  </table>
+  <ul class="reasons small">{% for reason in match.reasons %}<li>{{ reason | reason }}</li>{% endfor %}</ul>
+  {% if match.note %}<div class="note small"><strong>{{ t("reason_note") }}</strong> ({{ match.decided_by }}, {{ match.decided_at | when }}): {{ match.note }}</div>{% endif %}
+</div>
+{% else %}
+<p>{{ t("none") }}</p>
+{% endfor %}
+
+{% macro hit_block(hit) %}
+<div class="match">
+  <div class="head">
+    <span class="title">{{ hit.title }}</span>
+    <span><span class="pill {{ hit.status }}">{{ hit.status | status }}</span></span>
+  </div>
+  <div class="small muted">{{ hit.source | label }} &middot; {{ t("published") }} {{ hit.published_at | when }} &middot; {{ t("score") }} {{ hit.score }} ({{ hit.band | band }}) &middot; {{ hit.evidence }}{% if hit.captures %} &middot; {{ t("saved_page") }}: {{ hit.captures | join(", ") }}{% endif %}</div>
+  {% if hit.url %}<div class="small mono">{{ hit.url }}</div>{% endif %}
+  <p class="excerpt small">{{ hit.snippet }}</p>
+  <ul class="reasons small">{% for reason in hit.reasons %}<li>{{ reason | reason }}</li>{% endfor %}</ul>
+  {% if hit.note %}<div class="note small"><strong>{{ t("reason_note") }}</strong> ({{ hit.decided_by }}, {{ hit.decided_at | when }}): {{ hit.note }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% if data.monitoring %}
+{% set watch = data.monitoring %}
+<h2>{{ t("monitoring") }}</h2>
+<p class="small muted">{{ t("monitoring_note") }}</p>
+<table class="kv">
+  <tr><th>{{ t("watch_schedule") }}</th><td>{{ watch | schedule }}</td></tr>
+  <tr><th>{{ t("watch_state") }}</th><td>{% if watch.active %}{{ t("watch_active") }}{% else %}{{ t("watch_stopped") }}{% if watch.stopped_reason %} ({{ watch.stopped_reason | stop_reason }}){% endif %}{% endif %}</td></tr>
+  <tr><th>{{ t("runs") }}</th><td>{{ watch.runs }}</td></tr>
+  <tr><th>{{ t("period_covered") }}</th><td>{{ watch.covered_from | when }} - {{ watch.covered_to | when }}</td></tr>
+</table>
+<table>
+  <tr><th>{{ t("source") }}</th><th>{{ t("status") }}</th><th>{{ t("reliability") }}</th><th>{{ t("items_read") }}</th><th>{{ t("hits_found") }}</th></tr>
+  {% for line in watch.lines %}
+  <tr>
+    <td>{{ line.label | label }}</td>
+    <td>{% if line.skip_reason %}{{ "skipped" | status }} ({{ line.skip_reason | skip_reason }}){% else %}{{ line | runs }}{% endif %}</td>
+    <td>{{ line.reliability }}</td>
+    <td>{{ line.items }}</td>
+    <td>{{ line.hits }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% if watch.pending %}
+<h3>{{ t("pending_hits") }}</h3>
+{% for hit in watch.pending %}{{ hit_block(hit) }}{% endfor %}
+{% endif %}
+<h3>{{ t("relevant_hits") }}</h3>
+{% for hit in watch.relevant %}{{ hit_block(hit) }}{% else %}<p>{{ t("none") }}</p>{% endfor %}
+{% if watch.dismissed %}
+<h3>{{ t("dismissed_hits") }}</h3>
+{% for hit in watch.dismissed %}{{ hit_block(hit) }}{% endfor %}
+{% endif %}
+{% endif %}
+
+{% if data.captures %}
+<h2>{{ t("captures") }}</h2>
+<p class="small muted">{{ t("captures_note") }}</p>
+{% for capture in data.captures %}
+<div class="capture">
+  <div class="head"><span class="title">{{ capture.title or capture.final_url }}</span></div>
+  <table class="kv small">
+    <tr><th>{{ t("requested_url") }}</th><td class="mono">{{ capture.url }}</td></tr>
+    {% if capture.final_url != capture.url %}<tr><th>{{ t("final_url") }}</th><td class="mono">{{ capture.final_url }}</td></tr>{% endif %}
+    <tr><th>{{ t("captured_at") }}</th><td>{{ capture.captured_at | when }}, {{ capture.requested_by }}</td></tr>
+    <tr><th>{{ t("http_status") }}</th><td>{{ capture.http_status if capture.http_status is not none else "-" }}{% if not capture.complete %}; {{ t("incomplete") }}{% endif %}{% if capture.truncated %}; {{ t("truncated") }}{% endif %}{% if capture.refused_requests %}; {{ t("refused") }}: {{ capture.refused_requests }}{% endif %}</td></tr>
+    <tr><th>{{ t("screenshot_html") }}</th><td>{{ capture.screenshot }} / {{ capture.html }}</td></tr>
+    <tr><th>{{ t("archive") }}</th><td>{{ capture | archive }}{% if capture.archive_url %}<br><span class="mono">{{ capture.archive_url }}</span>{% endif %}</td></tr>
+  </table>
+  {% if capture.preview %}<img class="shot" alt="" src="data:image/png;base64,{{ capture.preview }}">{% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+<h2>{{ t("screening_sources") }}</h2>
+<table>
+  <tr><th>{{ t("source") }}</th><th>{{ t("status") }}</th><th>{{ t("reliability") }}</th><th>{{ t("results") }}</th><th>{{ t("snapshot") }}</th></tr>
+  {% for source in data.sources %}
+  <tr>
+    <td>{{ source.label | label }}</td>
+    <td>{{ source.status | status }}{% if source.reason %} ({{ source.reason | skip_reason }}){% endif %}</td>
+    <td>{{ source.reliability }}</td>
+    <td>{{ source.results if source.results is not none else "-" }}</td>
+    <td class="mono">{{ source.snapshot or "-" }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h2>{{ t("limitations") }}</h2>
+<ul>
+  {% for line in limitations %}<li>{{ line }}</li>{% endfor %}
+</ul>
+
+<h2>{{ t("methodology") }}</h2>
+<table>
+  <tr><th>{{ t("reliability_scale") }}</th><th>{{ t("credibility_scale") }}</th></tr>
+  {% for letter, digit in scale %}
+  <tr><td>{{ letter }}: {{ letter | reliability }}</td><td>{{ digit }}: {{ digit | credibility }}</td></tr>
+  {% endfor %}
+</table>
+<table>
+  <tr><th>{{ t("level") }}</th><th></th></tr>
+  {% for level in data.levels %}<tr><td><span class="pill {{ level.id }}">{{ level.label | label }}</span></td><td>{{ level.handling | label }}</td></tr>{% endfor %}
+</table>
+
+<h2>{{ t("evidence_list") }}</h2>
+<table class="small">
+  <tr><th>#</th><th>{{ t("source") }}</th><th>{{ t("locator") }}</th><th>{{ t("retrieved") }}</th></tr>
+  {% for item in data.evidence %}
+  <tr>
+    <td>{{ item.ref }}</td>
+    <td>{{ item.description | evidence_description }}<br><span class="muted">{{ item.source }}</span></td>
+    <td><span class="mono">{{ item.locator }}</span><br><span class="mono muted">sha256 {{ item.sha256 }}</span></td>
+    <td>{{ item.retrieved_at | when }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h2>{{ t("signoff") }}</h2>
+<div class="sign">
+  <div>{{ t("analyst") }}: {{ data.analyst }}</div>
+  <div>{{ t("approver") }}: {{ data.approver or "" }}</div>
+</div>
+</body>
+</html>

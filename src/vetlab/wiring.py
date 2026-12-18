@@ -1,0 +1,174 @@
+"""Building the adapters from settings: the one place that knows which implementation runs."""
+
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
+
+import httpx
+
+from vetlab import __version__
+from vetlab.blobs import BlobStore
+from vetlab.db.engine import SessionFactory, make_engine, make_session_factory
+from vetlab.services.captures import CaptureTools
+from vetlab.services.monitoring import MonitorTools
+from vetlab.services.screening import ScreeningTools
+from vetlab.settings import Settings
+from vetlab.sources import companies_house, courtlistener, feeds, gdelt, hibp, telegram, wayback
+from vetlab.sources.capture import BrowserCapturer, Capturer
+from vetlab.sources.capture_client import RemoteCapturer
+from vetlab.sources.http import HttpSource
+from vetlab.sources.netguard import UrlGuard
+
+USER_AGENT = f"osint-vetting-lab/{__version__} (pre-employment screening; consent recorded)"
+
+
+@dataclass(frozen=True)
+class Wiring:
+    settings: Settings
+    sessions: SessionFactory
+    blobs: BlobStore
+    tools: ScreeningTools
+    monitor: MonitorTools
+    captures: CaptureTools
+
+
+@dataclass
+class _Clients:
+    """Opens httpx clients with the shared timeout and user agent, closed with the stack."""
+
+    stack: ExitStack
+    settings: Settings
+
+    def source(
+        self,
+        name: str,
+        interval_s: float,
+        base_url: str = "",
+        headers: dict[str, str] | None = None,
+        auth: httpx.Auth | None = None,
+    ) -> HttpSource:
+        client = self.stack.enter_context(
+            httpx.Client(
+                base_url=base_url,
+                timeout=httpx.Timeout(self.settings.http_timeout_s),
+                headers={"User-Agent": USER_AGENT} | (headers or {}),
+                auth=auth,
+            )
+        )
+        return HttpSource(client, source=name, min_interval_s=interval_s * self.settings.http_pace)
+
+
+@contextmanager
+def wired(settings: Settings) -> Iterator[Wiring]:
+    """Everything the entry points need, closed again when the block ends."""
+    settings.check()
+    engine = make_engine(settings.database_url)
+    with ExitStack() as stack:
+        stack.callback(engine.dispose)
+        clients = _Clients(stack, settings)
+        blobs = BlobStore(settings.evidence_dir)
+        tools = ScreeningTools(
+            blobs,
+            settings.policy,
+            _companies_house(clients),
+            _courtlistener(clients),
+            _hibp(clients),
+        )
+        monitor = MonitorTools(
+            blobs,
+            settings.policy,
+            settings.monitoring,
+            gdelt.Gdelt(clients.source(gdelt.SOURCE, gdelt.MIN_INTERVAL_S, settings.gdelt_url)),
+            feeds.FeedReader(clients.source(feeds.SOURCE, feeds.MIN_INTERVAL_S)),
+            telegram.TelegramPreview(
+                clients.source(telegram.SOURCE, telegram.MIN_INTERVAL_S, settings.telegram_url),
+                base_url=settings.telegram_url,
+            ),
+        )
+        captures = CaptureTools(
+            blobs, settings.policy, _capturer(stack, settings), _wayback(clients)
+        )
+        yield Wiring(settings, make_session_factory(engine), blobs, tools, monitor, captures)
+
+
+def _companies_house(clients: _Clients) -> companies_house.CompaniesHouse | None:
+    key = clients.settings.companies_house_api_key
+    if key is None:
+        return None
+    return companies_house.CompaniesHouse(
+        clients.source(
+            companies_house.SOURCE,
+            companies_house.MIN_INTERVAL_S,
+            clients.settings.companies_house_url,
+            auth=httpx.BasicAuth(key.get_secret_value(), ""),
+        )
+    )
+
+
+def _courtlistener(clients: _Clients) -> courtlistener.CourtListener | None:
+    token = clients.settings.courtlistener_token
+    if token is None:
+        return None
+    return courtlistener.CourtListener(
+        clients.source(
+            courtlistener.SOURCE,
+            courtlistener.MIN_INTERVAL_S,
+            clients.settings.courtlistener_url,
+            headers={"Authorization": f"Token {token.get_secret_value()}"},
+        ),
+        base_url=clients.settings.courtlistener_url,
+    )
+
+
+def _hibp(clients: _Clients) -> hibp.Hibp | None:
+    key = clients.settings.hibp_api_key
+    if key is None:
+        return None
+    return hibp.Hibp(
+        clients.source(
+            hibp.SOURCE,
+            hibp.MIN_INTERVAL_S,
+            clients.settings.hibp_url,
+            headers={"hibp-api-key": key.get_secret_value()},
+        )
+    )
+
+
+def _wayback(clients: _Clients) -> wayback.Wayback | None:
+    settings = clients.settings
+    if not settings.wayback_enabled:
+        return None
+    headers = {"Accept": "application/json"}
+    if settings.wayback_access_key and settings.wayback_secret_key:
+        access = settings.wayback_access_key.get_secret_value()
+        secret = settings.wayback_secret_key.get_secret_value()
+        headers["Authorization"] = f"LOW {access}:{secret}"
+    return wayback.Wayback(
+        clients.source(wayback.SOURCE, wayback.MIN_INTERVAL_S, headers=headers),
+        can_save="Authorization" in headers,
+        archive_url=settings.wayback_archive_url,
+        web_url=settings.wayback_web_url,
+    )
+
+
+def _capturer(stack: ExitStack, settings: Settings) -> Capturer | None:
+    if not settings.capture_enabled:
+        return None
+    if settings.capture_service_url and settings.capture_token:
+        client = stack.enter_context(
+            httpx.Client(
+                base_url=settings.capture_service_url,
+                timeout=httpx.Timeout(settings.capture_timeout_s + 30),
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Authorization": f"Bearer {settings.capture_token.get_secret_value()}",
+                },
+            )
+        )
+        return RemoteCapturer(client)
+    return BrowserCapturer(
+        UrlGuard(),
+        executable_path=settings.browser_path,
+        sandbox=settings.browser_sandbox,
+        timeout_s=settings.capture_timeout_s,
+    )

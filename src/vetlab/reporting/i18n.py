@@ -1,0 +1,487 @@
+"""Every fixed text of the report, in Ukrainian and English."""
+
+from collections.abc import Mapping
+
+TEXT: dict[str, tuple[str, str]] = {
+    "title": ("Звіт про перевірку кандидата", "Candidate vetting report"),
+    "confidential": (
+        "Конфіденційно: містить персональні дані. Обробка лише з метою, зазначеною нижче.",
+        "Confidential: contains personal data. Process only for the purpose below.",
+    ),
+    "confidential_short": ("Конфіденційно", "Confidential"),
+    "draft": ("ЧЕРНЕТКА: не затверджено керівником", "DRAFT: not approved by a supervisor"),
+    "generated": ("Сформовано", "Generated"),
+    "reference": ("Номер справи", "Case reference"),
+    "summary": ("Підсумок", "Summary"),
+    "overall": ("Загальний рівень ризику", "Overall risk"),
+    "no_findings": ("Несприятливої інформації не виявлено.", "No adverse information found."),
+    "decision_support": (
+        "Звіт підтримує рішення, але не ухвалює його. Рішення щодо найму "
+        "ухвалює уповноважена особа з урахуванням пояснень кандидата.",
+        "This report supports a decision; it does not make one. The hiring "
+        "decision rests with an authorised person, who hears the candidate's "
+        "explanation first.",
+    ),
+    "case": ("Справа", "Case"),
+    "position": ("Посада", "Position"),
+    "purpose": ("Мета перевірки", "Purpose"),
+    "legal_basis": ("Правова підстава", "Legal basis"),
+    "consent": ("Згода кандидата", "Candidate's consent"),
+    "consent_given": ("надана", "given"),
+    "consent_scope": ("Обсяг згоди", "Consent covers"),
+    "consent_document": ("Підписана форма", "Signed form"),
+    "analyst": ("Аналітик", "Analyst"),
+    "approver": ("Затвердив", "Approved by"),
+    "retention": ("Зберігати до", "Keep until"),
+    "subject": ("Особа, що перевіряється", "Person vetted"),
+    "name": ("Ім'я", "Name"),
+    "latin": ("Латиницею", "In Latin script"),
+    "birth_date": ("Дата народження", "Date of birth"),
+    "citizenship": ("Громадянство", "Citizenship"),
+    "declared_interests": ("Задекларовані бізнес-інтереси", "Declared business interests"),
+    "declared_none": ("Задекларовано відсутність", "Declared none"),
+    "declared_listed": ("Див. заявлену історію", "See the stated history"),
+    "findings": ("Висновки", "Findings"),
+    "finding": ("Висновок", "Finding"),
+    "category": ("Категорія", "Category"),
+    "grade": ("Оцінка (Адміралтейська)", "Grade (Admiralty)"),
+    "likelihood": ("Імовірність", "Likelihood"),
+    "impact": ("Вплив", "Impact"),
+    "level": ("Рівень", "Level"),
+    "evidence": ("Докази", "Evidence"),
+    "matrix": ("Матриця ризиків", "Risk matrix"),
+    "matrix_note": (
+        "Число в клітинці: кількість висновків з такими імовірністю і впливом.",
+        "A number in a cell counts the findings with that likelihood and impact.",
+    ),
+    "history": ("Заявлена історія та реєстри", "Stated history against the registers"),
+    "role": ("Роль", "Role"),
+    "period": ("Період", "Period"),
+    "number": ("Реєстраційний номер", "Registration number"),
+    "other_checks": ("Інші перевірки", "Other checks"),
+    "matches": ("Розглянуті збіги", "Matches reviewed"),
+    "matches_note": (
+        "Інструмент лише пропонує збіги; кожен підтверджує або відхиляє аналітик "
+        "з письмовим обґрунтуванням. Відхилені збіги наведено, щоб було видно, "
+        "що їх розглянуто.",
+        "The tool only proposes matches; an analyst confirms or rejects each with "
+        "a written reason. Rejected matches are listed so that it is clear they "
+        "were considered.",
+    ),
+    "match_status": ("Рішення", "Decision"),
+    "decided": ("Рішення ухвалив", "Decided by"),
+    "reason_note": ("Обґрунтування", "Reason"),
+    "how_linked": ("Зв'язок з особою", "Link to the person"),
+    "score": ("Оцінка збігу", "Match score"),
+    "sources": ("Джерела", "Sources consulted"),
+    "source": ("Джерело", "Source"),
+    "status": ("Стан", "Status"),
+    "reliability": ("Надійність", "Reliability"),
+    "results": ("Результатів", "Results"),
+    "snapshot": ("Знімок даних (SHA-256)", "Data snapshot (SHA-256)"),
+    "limitations": ("Обмеження", "Limitations"),
+    "methodology": ("Методологія", "Methodology"),
+    "evidence_list": ("Перелік доказів", "Evidence"),
+    "retrieved": ("Отримано", "Retrieved"),
+    "locator": ("Адреса", "Location"),
+    "signoff": ("Підписи", "Sign-off"),
+    "reliability_scale": ("Надійність джерела", "Source reliability"),
+    "credibility_scale": ("Достовірність інформації", "Information credibility"),
+    "none": ("немає", "none"),
+    "page": ("Сторінка", "Page"),
+    "emails": ("Адреси електронної пошти (вказані кандидатом)", "Email addresses (declared)"),
+    "profiles": ("Публічні профілі (вказані кандидатом)", "Public profiles (declared)"),
+    "monitoring": ("Моніторинг медіа", "Media monitoring"),
+    "monitoring_note": (
+        "Новини, форуми та публічні канали переглядалися за розкладом на згадки особи та "
+        "компаній, підтверджених як її. Кожну згадку аналітик визнав такою, що стосується "
+        "справи, або ні, з письмовим обґрунтуванням.",
+        "News, forums and public channels were read on a schedule for mentions of the person "
+        "and of the companies confirmed as theirs. The analyst judged each mention relevant "
+        "or not, with a written reason.",
+    ),
+    "watch_schedule": ("Розклад", "Schedule"),
+    "every_hours": ("кожні {hours} год, до {until}", "every {hours} h, until {until}"),
+    "watch_state": ("Стан", "State"),
+    "watch_active": ("триває", "running"),
+    "watch_stopped": ("зупинено", "stopped"),
+    "runs": ("Запусків", "Runs"),
+    "period_covered": ("Охоплений період", "Period covered"),
+    "items_read": ("Прочитано", "Items read"),
+    "hits_found": ("Згадок", "Mentions"),
+    "runs_ok": ("успішно: {ok} з {runs}", "succeeded: {ok} of {runs}"),
+    "relevant_hits": ("Згадки, що стосуються справи", "Mentions relevant to the vetting"),
+    "dismissed_hits": ("Відхилені згадки", "Mentions set aside"),
+    "pending_hits": ("Згадки, що чекають рішення", "Mentions awaiting a decision"),
+    "published": ("Опубліковано", "Published"),
+    "saved_page": ("збережена сторінка", "saved page"),
+    "captures": ("Збережені вебсторінки", "Saved web pages"),
+    "captures_note": (
+        "Сторінку відкривав браузер без облікового запису та без збережених даних, тож знімок "
+        "показує те, що бачив будь-який відвідувач. Повний знімок і HTML збережено як докази; "
+        "тут показано верх сторінки.",
+        "Each page was opened by a browser with no account and no stored data, so the capture "
+        "shows what any visitor saw. The full screenshot and the HTML are kept as evidence; "
+        "the top of the page is shown here.",
+    ),
+    "captured_at": ("Збережено", "Saved"),
+    "requested_url": ("Запитана адреса", "Requested address"),
+    "final_url": ("Кінцева адреса", "Final address"),
+    "http_status": ("Відповідь сервера", "Server answer"),
+    "incomplete": ("сторінка не завантажилася повністю", "the page did not finish loading"),
+    "truncated": ("знімок обрізано знизу", "the screenshot is cut off at the bottom"),
+    "refused": (
+        "заблоковано запитів до непублічних адрес",
+        "requests to non-public addresses refused",
+    ),
+    "screenshot_html": ("Знімок / HTML", "Screenshot / HTML"),
+    "archive": ("Копія у Wayback Machine", "Wayback Machine copy"),
+    "screening_sources": ("Джерела перевірки", "Screening sources"),
+}
+
+STATUS = {
+    "ok": ("перевірено", "consulted"),
+    "skipped": ("не перевірялося", "not consulted"),
+    "failed": ("збій", "failed"),
+    "confirmed": ("підтверджено", "confirmed"),
+    "rejected": ("відхилено", "rejected"),
+    "pending": ("очікує рішення", "awaiting decision"),
+    "relevant": ("стосується справи", "relevant"),
+    "irrelevant": ("не стосується справи", "not relevant"),
+}
+
+STOP_REASONS = {
+    "case_approved": ("справу затверджено", "the case was approved"),
+    "consent_withdrawn": ("згоду відкликано", "consent was withdrawn"),
+    "ended": ("настала дата завершення", "the end date passed"),
+    "stopped_by_analyst": ("зупинив аналітик", "stopped by the analyst"),
+}
+
+ARCHIVE_STATES = {
+    "none": ("немає", "none"),
+    "existing": ("наявна копія архіву від {at}", "the archive's existing copy of {at}"),
+    "pending": ("архів ще зберігає сторінку", "the archive is still saving the page"),
+    "saved": ("збережено архівом {at}", "saved by the archive on {at}"),
+    "failed": ("архів не зберіг сторінку", "the archive did not save the page"),
+}
+
+# The kinds of data Have I Been Pwned reports, in Ukrainian; others stay in English.
+DATA_CLASSES = {
+    "Email addresses": "адреси електронної пошти",
+    "Passwords": "паролі",
+    "Names": "імена",
+    "Usernames": "імена користувачів",
+    "Phone numbers": "номери телефонів",
+    "Physical addresses": "поштові адреси",
+    "IP addresses": "IP-адреси",
+    "Dates of birth": "дати народження",
+    "Genders": "стать",
+    "Geographic locations": "місцезнаходження",
+}
+
+SKIP_REASONS = {
+    "outside_consent": ("поза обсягом згоди", "outside the consent"),
+    "not_imported": ("дані не імпортовано", "no data imported"),
+    "not_configured": ("не налаштовано на цьому сервері", "not configured on this server"),
+    "no_emails": ("кандидат не вказав адрес", "no addresses were declared"),
+    "source_error": ("джерело не відповіло належним чином", "the source did not answer properly"),
+    "not_run": ("перевірку не запускали", "no screening was run"),
+}
+
+BANDS = {
+    "strong": ("сильний", "strong"),
+    "possible": ("можливий", "possible"),
+    "weak": ("слабкий", "weak"),
+}
+
+ROLES = {
+    "employee": ("працівник", "employee"),
+    "director": ("керівник", "director"),
+    "founder": ("засновник", "founder"),
+    "beneficial_owner": ("кінцевий бенефіціарний власник", "beneficial owner"),
+    "beneficiary": ("кінцевий бенефіціарний власник", "beneficial owner"),
+    "signer": ("підписант", "signatory"),
+    "member": ("член органу управління", "board member"),
+    "co_owner": ("співвласник", "co-owner"),
+}
+
+FACTS = {
+    "name": ("Ім'я в записі", "Name on record"),
+    "aliases": ("Інші імена", "Other names"),
+    "birth": ("Народження", "Born"),
+    "birth_dates": ("Дати народження", "Dates of birth"),
+    "countries": ("Країни", "Countries"),
+    "datasets": ("Списки", "Lists"),
+    "sanctions": ("Санкції", "Sanctions"),
+    "role": ("Роль", "Role"),
+    "company": ("Компанія", "Company"),
+    "share": ("Частка", "Share"),
+    "citizenship": ("Громадянство", "Citizenship"),
+    "appointments": ("Призначення", "Appointments"),
+    "court": ("Суд", "Court"),
+    "date_filed": ("Подано", "Filed"),
+    "docket": ("Номер справи", "Docket"),
+    "url": ("Посилання", "Link"),
+    "register_status": ("Стан у реєстрі", "Register status"),
+    "breaches": ("Витоки", "Breaches"),
+}
+
+REGISTER_STATUS = {
+    "зареєстровано": ("зареєстровано", "registered"),
+    "припинено": ("припинено", "terminated"),
+    "в стані припинення": ("в стані припинення", "being terminated"),
+    "порушено справу про банкрутство": ("порушено справу про банкрутство", "in bankruptcy"),
+    "скасовано": ("скасовано", "cancelled"),
+    "active": ("діє", "active"),
+    "dissolved": ("ліквідовано", "dissolved"),
+}
+
+EVIDENCE = {
+    "Company record": ("Запис про компанію", "Company record"),
+    "Sanctions or PEP list entry": (
+        "Запис у санкційному списку або списку ПЗО",
+        "Sanctions or PEP list entry",
+    ),
+    "Officer search": ("Пошук посадових осіб", "Officer search"),
+    "Officer appointments": ("Призначення посадової особи", "Officer appointments"),
+    "Company profile": ("Профіль компанії", "Company profile"),
+    "Company officers": ("Посадові особи компанії", "Company officers"),
+    "Case-name search": ("Пошук за назвою справи", "Case-name search"),
+    "Signed consent form": ("Підписана форма згоди", "Signed consent form"),
+    "Breach search": ("Пошук у витоках даних", "Breach search"),
+    "News article list": ("Перелік статей у новинах", "News article list"),
+    "Feed": ("Стрічка новин або форуму", "News or forum feed"),
+    "Channel search": ("Пошук у публічному каналі", "Public channel search"),
+    "Screenshot of a web page": ("Знімок вебсторінки", "Screenshot of a web page"),
+    "Web page as rendered": ("Вебсторінка (HTML)", "Web page as rendered (HTML)"),
+}
+
+REASONS = {
+    "surname_same": ("прізвище збігається", "surname matches"),
+    "surname_similar": ("прізвище схоже ({record})", "surname is similar ({record})"),
+    "surname_differs": ("прізвище інше ({record})", "surname differs ({record})"),
+    "given_name_same": ("ім'я збігається", "given name matches"),
+    "given_name_equivalent": ("ім'я відповідає ({record})", "given name is equivalent ({record})"),
+    "given_name_initial": (
+        "у записі лише ініціал ({record})",
+        "record has an initial only ({record})",
+    ),
+    "given_name_similar": ("ім'я схоже ({record})", "given name is similar ({record})"),
+    "given_name_differs": ("ім'я інше ({record})", "given name differs ({record})"),
+    "patronymic_same": ("по батькові збігається", "patronymic matches"),
+    "patronymic_differs": ("по батькові інше ({record})", "patronymic differs ({record})"),
+    "patronymic_not_on_record": ("по батькові в записі немає", "no patronymic on record"),
+    "birth_date_same": ("дата народження збігається", "date of birth matches"),
+    "birth_month_same": ("місяць і рік народження збігаються", "month and year of birth match"),
+    "birth_year_same": ("рік народження збігається", "year of birth matches"),
+    "birth_date_conflict": ("дата народження інша ({record})", "date of birth differs ({record})"),
+    "birth_date_unknown": ("дати народження в записі немає", "no date of birth on record"),
+    "country_agrees": ("країна збігається ({record})", "country agrees ({record})"),
+    "country_differs": ("країна інша ({record})", "country differs ({record})"),
+    "org_name_same": ("назва збігається", "name matches"),
+    "org_name_similar": ("назва схожа", "name is similar"),
+    "org_name_differs": ("назва інша", "name differs"),
+    "identifier_same": ("реєстраційний номер збігається", "registration number matches"),
+    "identifier_differs": ("реєстраційний номер інший", "registration number differs"),
+    "surname_only_in_case": (
+        "у назві справи лише прізвище",
+        "the case name gives only the surname",
+    ),
+    "known_org_is_party": (
+        "інша сторона - організація з історії кандидата ({record})",
+        "the other party is an organisation from the candidate's history ({record})",
+    ),
+    "name_in_text": ("ім'я та прізвище поруч у тексті", "given name and surname appear together"),
+    "surname_and_initial_in_text": (
+        "у тексті лише прізвище з ініціалом",
+        "the text gives only the surname and an initial",
+    ),
+    "known_org_in_text": (
+        "у тексті також названо компанію особи ({record})",
+        "the text also names the person's company ({record})",
+    ),
+    "org_name_in_text": (
+        "у тексті названо компанію особи ({record})",
+        "the text names the person's company ({record})",
+    ),
+    "found_by_source_search": (
+        "пошук джерела знайшов «{query}» у повному тексті статті",
+        "the source's search found \"{query}\" in the article's full text",
+    ),
+    "email_in_breach": (
+        "адреса {email} є у витоках: {breaches}",
+        "{email} is in {breaches} breaches",
+    ),
+}
+
+OUTCOMES = {
+    "confirmed": ("підтверджено", "confirmed"),
+    "discrepancy": ("невідповідність", "discrepancy"),
+    "not_verifiable": ("неможливо перевірити", "cannot be checked"),
+}
+
+CHECKS = {
+    "organisation_registered": (
+        "організацію зареєстровано {registered_on}",
+        "the organisation was registered on {registered_on}",
+    ),
+    "role_on_register": ("реєстр підтверджує роль: {name}", "the register lists the role: {name}"),
+    "organisation_not_found": (
+        "організацію не знайдено в реєстрі",
+        "the organisation is not in the register",
+    ),
+    "started_before_registration": (
+        "заявлений початок {claimed_start} раніше реєстрації {registered_on}",
+        "the stated start {claimed_start} is before registration on {registered_on}",
+    ),
+    "ended_after_dissolution": (
+        "заявлене завершення {claimed_end} пізніше припинення {dissolved_on}",
+        "the stated end {claimed_end} is after dissolution on {dissolved_on}",
+    ),
+    "role_not_on_register": (
+        "реєстр не підтверджує роль (у цій ролі: {listed})",
+        "the register does not list the person in that role ({listed} listed)",
+    ),
+    "role_period_differs": (
+        "дати ролі за реєстром: {appointed_on} - {resigned_on}",
+        "the register's dates for the role: {appointed_on} - {resigned_on}",
+    ),
+    "role_not_recorded_by_register": (
+        "реєстр не містить відомостей про таку роль",
+        "the register does not record this kind of role",
+    ),
+    "no_register_for_country": (
+        "для цієї країни реєстр не підключено",
+        "no register is connected for this country",
+    ),
+    "register_not_consulted": ("реєстр не перевірявся", "the register was not consulted"),
+    "registration_number_missing": (
+        "кандидат не вказав реєстраційний номер",
+        "the candidate gave no registration number",
+    ),
+    "undisclosed_affiliation": (
+        "незадекларована роль: {organisation} ({identifier})",
+        "undeclared role: {organisation} ({identifier})",
+    ),
+    "hostile_state_link": (
+        "співвласник {organisation}: {co_owner}; країна реєстрації: {country}",
+        "co-owner of {organisation}: {co_owner}; registered in {country}",
+    ),
+}
+
+SEVERITY = {
+    "low": ("низька", "low"),
+    "medium": ("середня", "medium"),
+    "high": ("висока", "high"),
+}
+
+RELIABILITY = {
+    "A": ("Цілком надійне", "Completely reliable"),
+    "B": ("Зазвичай надійне", "Usually reliable"),
+    "C": ("Досить надійне", "Fairly reliable"),
+    "D": ("Зазвичай ненадійне", "Not usually reliable"),
+    "E": ("Ненадійне", "Unreliable"),
+    "F": ("Надійність неможливо оцінити", "Reliability cannot be judged"),
+}
+
+CREDIBILITY = {
+    1: ("Підтверджено іншими джерелами", "Confirmed by other sources"),
+    2: ("Імовірно правдива", "Probably true"),
+    3: ("Можливо правдива", "Possibly true"),
+    4: ("Сумнівна", "Doubtful"),
+    5: ("Малоймовірна", "Improbable"),
+    6: ("Достовірність неможливо оцінити", "Truth cannot be judged"),
+}
+
+LIMITATIONS = (
+    (
+        "Збіг лише за ім'ям не встановлює особу; такі збіги підтверджено або відхилено аналітиком.",
+        "A match on name alone does not establish identity; such matches were confirmed or "
+        "rejected by an analyst.",
+    ),
+    (
+        "Реєстри містять відомості, які подають самі компанії; реєстратори їх не перевіряють.",
+        "Registers hold what companies file about themselves; registrars do not verify it.",
+    ),
+    (
+        "Відкриті дані ЄДР з 2026 року не містять адрес, контактів і видів діяльності.",
+        "Since 2026 the open EDR data has no addresses, contacts or activity codes.",
+    ),
+    (
+        "Companies House містить посадових осіб, а не працівників і не всіх власників.",
+        "Companies House lists officers, not employees, and not every owner.",
+    ),
+    (
+        "Судові справи перевірено лише в базі судів США (CourtListener); у рішеннях судів України "
+        "імена фізичних осіб знеособлено.",
+        "Court records were searched in United States courts only (CourtListener); Ukrainian court "
+        "decisions remove the names of private persons.",
+    ),
+    (
+        "Моніторинг охоплює лише перелічені джерела: новини, які індексує GDELT (останні три "
+        "місяці), та стрічки й публічні канали, обрані оператором. Відсутність згадок не "
+        "доводить, що їх немає.",
+        "Monitoring covers only the sources listed: news indexed by GDELT (the last three "
+        "months) and the feeds and public channels the operator chose. Finding no mention "
+        "does not prove there is none.",
+    ),
+    (
+        "Ресурси даркнету автоматично не переглядалися: основна пошукова система для них "
+        "забороняє автоматизовані запити. Наявність адрес кандидата у витоках перевірено через "
+        "Have I Been Pwned; ручний пошук, якщо він був, задокументовано окремо.",
+        "Dark-web sources were not searched automatically: the main search engine for them "
+        "forbids automated queries. Exposure of the candidate's addresses in breaches was "
+        "checked through Have I Been Pwned; any manual search is documented separately.",
+    ),
+    (
+        "Збережені сторінки показують те, що бачив анонімний відвідувач; сторінки за входом не "
+        "відкривалися, і жоден обліковий запис не використовувався.",
+        "Saved pages show what an anonymous visitor saw; pages behind a login were not opened, "
+        "and no account was used.",
+    ),
+)
+
+COUNTRY_NAMES = {
+    "RU": ("Російська Федерація", "the Russian Federation"),
+    "BY": ("Республіка Білорусь", "Belarus"),
+    "IR": ("Іран", "Iran"),
+    "KP": ("КНДР", "North Korea"),
+}
+
+
+def pick(pair: tuple[str, str], language: str) -> str:
+    return pair[0] if language == "uk" else pair[1]
+
+
+def text(key: str, language: str) -> str:
+    return pick(TEXT[key], language)
+
+
+def from_table(table: Mapping[str, tuple[str, str]], key: str, language: str) -> str:
+    pair = table.get(key)
+    return pick(pair, language) if pair else key
+
+
+def formatted(
+    table: Mapping[str, tuple[str, str]], key: str, values: Mapping[str, str], language: str
+) -> str:
+    """A phrase with its placeholders filled; a missing value shows as "?"."""
+    template = from_table(table, key, language)
+    shown = {name: _localised(name, value, language) for name, value in values.items()}
+    try:
+        return template.format_map(_Defaulted(shown))
+    except (ValueError, IndexError):
+        return template
+
+
+def _localised(name: str, value: str, language: str) -> str:
+    if name == "role":
+        return from_table(ROLES, value, language)
+    if name == "country":
+        return from_table(COUNTRY_NAMES, value, language)
+    return value or "-"
+
+
+class _Defaulted(dict[str, str]):
+    def __missing__(self, key: str) -> str:
+        return "?"

@@ -1,0 +1,116 @@
+"""The adapters against the real services: Companies House, CourtListener, GDELT, Have I
+Been Pwned, Telegram's channel preview and the Wayback Machine.
+
+Run with `make contract` and the keys in .env. These query public records only: a long-
+dissolved company's profile, a landmark case, an institution's name in the news, an
+official channel, a government home page and HIBP's own test account, never a person, so
+no personal data is sent anywhere. They check that the real responses still have the shapes
+the synthetic server imitates.
+"""
+
+import os
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+
+from vetlab.sources import companies_house, courtlistener, gdelt, hibp, telegram, wayback
+from vetlab.sources.http import HttpSource
+
+HIBP_TEST_KEY = "0" * 32  # HIBP's published key for its test accounts; not a secret
+
+pytestmark = pytest.mark.contract
+
+
+def key(name: str) -> str:
+    value = os.environ.get(name, "")
+    if value:
+        return value
+    if os.environ.get("CONTRACT"):
+        pytest.fail(f"{name} is needed for the contract tests")
+    pytest.skip(f"set {name} to check the real API")
+
+
+@pytest.fixture
+def house() -> Iterator[companies_house.CompaniesHouse]:
+    auth = httpx.BasicAuth(key("VETLAB_COMPANIES_HOUSE_API_KEY"), "")
+    with httpx.Client(base_url=companies_house.BASE_URL, auth=auth, timeout=20) as client:
+        yield companies_house.CompaniesHouse(
+            HttpSource(
+                client, source=companies_house.SOURCE, min_interval_s=companies_house.MIN_INTERVAL_S
+            )
+        )
+
+
+def test_a_company_profile_and_its_officers_parse(house: companies_house.CompaniesHouse) -> None:
+    profile, _ = house.company("00000006")
+    assert profile is not None
+    assert profile.number == "00000006"
+    assert profile.created_on is not None
+    officers, fetched = house.officers("00000006")
+    assert fetched.status in (200, 404)
+    assert isinstance(officers, list)
+
+
+def test_a_case_name_search_parses() -> None:
+    token = key("VETLAB_COURTLISTENER_TOKEN")
+    headers = {"Authorization": f"Token {token}"}
+    with httpx.Client(base_url=courtlistener.BASE_URL, headers=headers, timeout=20) as client:
+        courts = courtlistener.CourtListener(
+            HttpSource(
+                client, source=courtlistener.SOURCE, min_interval_s=courtlistener.MIN_INTERVAL_S
+            )
+        )
+        hits, _ = courts.search_case_names("Marbury")
+    assert any("Madison" in hit.case_name for hit in hits)
+    assert all(hit.url is None or hit.url.startswith("https://") for hit in hits)
+
+
+_OPEN: list[httpx.Client] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_clients() -> Iterator[None]:
+    yield
+    while _OPEN:
+        _OPEN.pop().close()
+
+
+def source(name: str, base_url: str = "", headers: dict[str, str] | None = None) -> HttpSource:
+    client = httpx.Client(base_url=base_url, headers=headers or {}, timeout=30)
+    _OPEN.append(client)
+    return HttpSource(client, source=name, min_interval_s=6)
+
+
+def test_hibp_s_test_account_parses() -> None:
+    checker = hibp.Hibp(source(hibp.SOURCE, hibp.BASE_URL, {"hibp-api-key": HIBP_TEST_KEY}))
+    breaches, _ = checker.breaches("multiple-breaches@hibp-integration-tests.com")
+    assert len(breaches) > 1
+    assert all(b.name and b.data_classes for b in breaches)
+    single, _ = checker.breaches("account-exists@hibp-integration-tests.com")
+    assert [b.name for b in single] == ["Adobe"]
+
+
+def test_a_gdelt_phrase_search_parses() -> None:
+    until = datetime.now(UTC)
+    articles, _ = gdelt.Gdelt(source(gdelt.SOURCE, gdelt.BASE_URL)).search(
+        "European Commission", until - timedelta(days=7), until
+    )
+    assert articles
+    assert all(a.url.startswith("http") and a.seen_at is not None for a in articles)
+
+
+def test_a_public_channel_preview_parses() -> None:
+    preview = telegram.TelegramPreview(source(telegram.SOURCE, telegram.BASE_URL))
+    posts, fetched = preview.search("telegram", "Telegram")
+    assert fetched.status == 200
+    assert posts
+    assert all(p.post_id.startswith("telegram/") and p.text for p in posts)
+
+
+def test_the_archive_s_newest_copy_parses() -> None:
+    archive = wayback.Wayback(source(wayback.SOURCE), can_save=False)
+    closest, _ = archive.closest("https://www.gov.uk/")
+    assert closest is not None
+    assert closest.url.startswith("https://web.archive.org/web/")

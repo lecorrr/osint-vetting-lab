@@ -1,0 +1,12 @@
+# Which feeds and public Telegram channels monitoring reads. The operator chooses them;
+# people using the API cannot add sources. compose.yaml mounts this file into the api and
+# scheduler containers; outside Compose, point VETLAB_MONITORING_FILE at it.
+#
+# Feeds are RSS 2.0 or Atom, over https. Channels are public channel names (the part after
+# t.me/); only their public web preview is read, with no account.
+version: 1
+feeds: []
+#  - name: example-news
+#    url: https://news.example.org/rss
+telegram_channels: []
+#  - example_public_channel

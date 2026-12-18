@@ -1,0 +1,524 @@
+"""Assembling a case's report: what the latest screening found, what monitoring found,
+what the analyst decided, the findings and their risk, the pages saved, and every piece of
+evidence they rest on, numbered."""
+
+import base64
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from vetlab.blobs import BlobStore
+from vetlab.core.risk import Label, Level, Policy, RatedFinding, summarize
+from vetlab.db.tables import (
+    Capture,
+    Check,
+    Claim,
+    Consent,
+    Evidence,
+    Finding,
+    Hit,
+    Match,
+    MonitorRun,
+    Subject,
+    User,
+    Watch,
+)
+from vetlab.reporting import model
+from vetlab.reporting.images import preview_png
+from vetlab.reporting.render import render_html, render_pdf
+from vetlab.services import audit
+from vetlab.services.cases import latest_screening, visible_case
+from vetlab.services.review import finding_evidence
+from vetlab.services.screening import SCREENING_SOURCES
+from vetlab.services.users import Actor
+
+
+@dataclass(frozen=True)
+class RenderedReport:
+    reference: str
+    approved: bool
+    media_type: str
+    body: bytes
+
+
+def render_report(
+    session: Session,
+    actor: Actor,
+    case_id: uuid.UUID,
+    policy: Policy,
+    *,
+    language: str,
+    fmt: str,
+    now: datetime,
+    blobs: BlobStore | None = None,
+) -> RenderedReport:
+    data = build_report(session, actor, case_id, policy, now, blobs)
+    html = render_html(data, language)
+    audit.append(
+        session,
+        actor_id=actor.id,
+        action="report.generated",
+        case_id=case_id,
+        details={"language": language, "format": fmt, "approved": data.approved},
+        now=now,
+    )
+    if fmt == "pdf":
+        return RenderedReport(data.reference, data.approved, "application/pdf", render_pdf(html))
+    return RenderedReport(data.reference, data.approved, "text/html; charset=utf-8", html.encode())
+
+
+class _Numbering:
+    """Evidence references E1, E2, ... in the order the report first cites them."""
+
+    def __init__(self) -> None:
+        self.refs: dict[uuid.UUID, str] = {}
+
+    def ref(self, evidence_id: uuid.UUID | None) -> str | None:
+        if evidence_id is None:
+            return None
+        return self.refs.setdefault(evidence_id, f"E{len(self.refs) + 1}")
+
+
+def build_report(
+    session: Session,
+    actor: Actor,
+    case_id: uuid.UUID,
+    policy: Policy,
+    now: datetime,
+    blobs: BlobStore | None = None,
+) -> model.ReportData:
+    """The report's content. Without `blobs` the saved pages are listed without their
+    screenshot previews."""
+    case = visible_case(session, actor, case_id)
+    subject = session.get_one(Subject, case.id)
+    consent = session.get(Consent, case.id)
+    screening = latest_screening(session, case.id)
+    users = {user.id: user.username for user in session.scalars(select(User))}
+    numbering = _Numbering()
+    rank = {level.id: index for index, level in enumerate(policy.levels)}
+    findings = sorted(
+        session.scalars(
+            select(Finding)
+            .where(Finding.case_id == case.id)
+            .order_by(Finding.created_at, Finding.id)
+        ),
+        key=lambda f: (-rank[policy.level(f.likelihood, f.impact).id], -f.likelihood * f.impact),
+    )
+    finding_items = [
+        _finding(policy, number, finding, numbering, finding_evidence(session, finding.id))
+        for number, finding in enumerate(findings, start=1)
+    ]
+    summary = summarize(
+        policy, [RatedFinding(f.category, f.likelihood, f.impact) for f in findings]
+    )
+    matches: list[Match] = []
+    checks: list[Check] = []
+    if screening is not None:
+        matches = list(
+            session.scalars(
+                select(Match)
+                .where(Match.screening_id == screening.id)
+                .order_by(Match.parent_id.nulls_first(), Match.score.desc())
+            )
+        )
+        checks = list(session.scalars(select(Check).where(Check.screening_id == screening.id)))
+    claims = list(
+        session.scalars(select(Claim).where(Claim.case_id == case.id).order_by(Claim.start_date))
+    )
+    claim_items = [
+        _claim(claim, [c for c in checks if c.claim_id == claim.id], numbering) for claim in claims
+    ]
+    other_checks = [_check(check, numbering) for check in checks if check.claim_id is None]
+    match_items = [_match(policy, match, users, numbering) for match in matches]
+    captures = list(
+        session.scalars(
+            select(Capture).where(Capture.case_id == case.id).order_by(Capture.captured_at)
+        )
+    )
+    monitoring = _monitoring(session, policy, case.id, users, numbering, captures)
+    shots = {
+        evidence_id: sha256
+        for evidence_id, sha256 in session.execute(
+            select(Evidence.id, Evidence.sha256).where(
+                Evidence.id.in_([c.screenshot_id for c in captures])
+            )
+        )
+    }
+    capture_items = [
+        _capture(c, users, numbering, _preview(blobs, shots.get(c.screenshot_id))) for c in captures
+    ]
+    consent_document = numbering.ref(consent.document_id) if consent else None
+    evidence = _evidence(session, numbering)
+    return model.ReportData(
+        reference=case.reference,
+        generated_at=now,
+        approved=case.status == "approved",
+        position=case.position,
+        purpose=case.purpose,
+        legal_basis=case.legal_basis,
+        analyst=users.get(case.owner_id, "?"),
+        approver=users.get(case.approved_by) if case.approved_by else None,
+        approved_at=case.approved_at,
+        retention_until=case.retention_until,
+        subject_name=" ".join(
+            p for p in (subject.surname, subject.given_name, subject.patronymic) if p
+        ),
+        subject_latin=" ".join(p for p in (subject.given_name_latin, subject.surname_latin) if p)
+        or None,
+        birth_date=subject.birth_date,
+        citizenships=list(subject.citizenships),
+        declared_no_interests=subject.declared_no_interests,
+        emails=list(subject.emails),
+        profiles=list(subject.profiles),
+        consent_given_on=consent.given_on if consent else None,
+        consent_scopes=[
+            policy.consent_scopes[s]
+            for s in (consent.scopes if consent else [])
+            if s in policy.consent_scopes
+        ],
+        consent_document=consent_document,
+        screened_at=screening.finished_at if screening else None,
+        sources=_sources(policy, screening.sources if screening else {}),
+        overall=_level(summary.overall) if summary.overall else None,
+        levels=[_level(level) for level in policy.levels],
+        matrix=[
+            [
+                (summary.cells.get((likelihood, impact), 0), policy.level(likelihood, impact).id)
+                for impact in range(1, 6)
+            ]
+            for likelihood in range(5, 0, -1)
+        ],
+        findings=finding_items,
+        claims=claim_items,
+        other_checks=other_checks,
+        matches=match_items,
+        evidence=evidence,
+        monitoring=monitoring,
+        captures=capture_items,
+    )
+
+
+def _level(level: Level) -> model.LevelInfo:
+    return model.LevelInfo(level.id, level.label, level.handling)
+
+
+def _finding(
+    policy: Policy,
+    number: int,
+    finding: Finding,
+    numbering: _Numbering,
+    evidence_ids: list[uuid.UUID],
+) -> model.FindingItem:
+    level = policy.level(finding.likelihood, finding.impact)
+    return model.FindingItem(
+        number=number,
+        category=policy.category(finding.category).label,
+        title=Label(finding.title_uk, finding.title_en),
+        statement=Label(finding.statement_uk, finding.statement_en),
+        reliability=finding.reliability,
+        credibility=finding.credibility,
+        likelihood=finding.likelihood,
+        impact=finding.impact,
+        level_id=level.id,
+        level=level.label,
+        evidence=[ref for evidence_id in evidence_ids if (ref := numbering.ref(evidence_id))],
+    )
+
+
+def _claim(claim: Claim, checks: list[Check], numbering: _Numbering) -> model.ClaimItem:
+    return model.ClaimItem(
+        organisation=claim.organisation,
+        country=claim.country,
+        registration_number=claim.registration_number,
+        role=claim.role,
+        position_title=claim.position_title,
+        start=claim.start_date,
+        end=claim.end_date,
+        checks=[_check(check, numbering) for check in checks],
+    )
+
+
+def _check(check: Check, numbering: _Numbering) -> model.CheckItem:
+    return model.CheckItem(
+        check.outcome,
+        check.code,
+        check.severity,
+        {key: str(value) for key, value in check.details.items()},
+        numbering.ref(check.evidence_id),
+    )
+
+
+def _match(
+    policy: Policy, match: Match, users: Mapping[uuid.UUID, str], numbering: _Numbering
+) -> model.MatchItem:
+    source = (
+        policy.sources[match.source].label
+        if match.source in policy.sources
+        else Label(match.source, match.source)
+    )
+    return model.MatchItem(
+        source=source,
+        target=match.target,
+        band=match.band,
+        score=f"{match.score:.2f}",
+        title=_match_title(match.record),
+        facts=_facts(match.record),
+        reasons=[
+            model.Reason(
+                str(reason["code"]), {k: str(v) for k, v in dict(reason.get("values", {})).items()}
+            )
+            for reason in match.reasons
+        ],
+        link=[_step(step) for step in match.link],
+        status=match.status,
+        decided_by=users.get(match.decided_by) if match.decided_by else None,
+        decided_at=match.decided_at,
+        note=match.decision_note,
+        evidence=numbering.ref(match.evidence_id) or "",
+    )
+
+
+def _match_title(record: Mapping[str, Any]) -> str:
+    return str(record.get("name") or record.get("case_name") or record.get("email") or "?")
+
+
+def _facts(record: Mapping[str, Any]) -> list[tuple[str, str]]:
+    facts: list[tuple[str, str]] = []
+
+    def add(code: str, value: object) -> None:
+        if isinstance(value, list):
+            value = "; ".join(str(item) for item in value)
+        if value not in (None, "", []):
+            facts.append((code, str(value)))
+
+    company = record.get("company")
+    if isinstance(company, Mapping):
+        add("company", f"{company.get('name')} ({company.get('edrpou')})")
+        add("register_status", company.get("status"))
+    add("role", record.get("role"))
+    if record.get("share_percent"):
+        add("share", f"{record['share_percent']} %")
+    elif record.get("share_uah"):
+        add("share", _money(str(record["share_uah"])))
+    add("citizenship", record.get("citizenship"))
+    add("aliases", record.get("aliases"))
+    add("birth_dates", record.get("birth_dates"))
+    add("birth", record.get("birth"))
+    add("countries", record.get("countries"))
+    add("datasets", record.get("datasets"))
+    add("sanctions", record.get("sanctions"))
+    appointments = record.get("appointments")
+    if isinstance(appointments, list) and appointments:
+        add(
+            "appointments",
+            [
+                f"{a.get('company')} ({a.get('number')}), {a.get('role')}, "
+                f"{a.get('appointed_on')} - {a.get('resigned_on') or '...'}"
+                for a in appointments
+            ],
+        )
+    breaches = record.get("breaches")
+    if isinstance(breaches, list) and breaches:
+        add(
+            "breaches",
+            [
+                f"{b.get('title')} ({b.get('domain')}), {b.get('breach_date')}: "
+                + ", ".join(str(item) for item in b.get("data_classes") or [])
+                + (" [fabricated]" if b.get("fabricated") else "")
+                for b in breaches
+                if isinstance(b, Mapping)
+            ],
+        )
+    add("court", record.get("court"))
+    add("date_filed", record.get("date_filed"))
+    add("docket", record.get("docket_number"))
+    add("url", record.get("url"))
+    return facts
+
+
+def _money(amount: str) -> str:
+    """Hryvnias with a space between thousands, as both languages accept: "350 000 UAH"."""
+    whole, _, cents = amount.partition(".")
+    grouped = f"{int(whole):,}".replace(",", "\u00a0") if whole.lstrip("-").isdigit() else whole
+    return f"{grouped}{'.' + cents if cents.strip('0') else ''} UAH"
+
+
+def _step(step: Mapping[str, Any]) -> tuple[str, str]:
+    if step.get("relation") == "co_owner":
+        return "co_owner", str(step.get("name"))
+    return str(step.get("relation")), f"{step.get('organisation')} ({step.get('identifier')})"
+
+
+def _sources(policy: Policy, outcomes: Mapping[str, Any]) -> list[model.SourceStatus]:
+    lines = []
+    for source_id in SCREENING_SOURCES:
+        source = policy.source(source_id)
+        outcome = outcomes.get(source_id, {"status": "skipped", "reason": "not_run"})
+        results = outcome.get("matches")
+        if results is not None:
+            results = int(results) + int(outcome.get("linked_matches", 0))
+        snapshot = outcome.get("snapshot")
+        lines.append(
+            model.SourceStatus(
+                label=source.label,
+                status=str(outcome.get("status")),
+                reason=outcome.get("reason"),
+                reliability=source.reliability.value,
+                results=int(results) if results is not None else None,
+                snapshot=str(snapshot) if snapshot else None,
+            )
+        )
+    return lines
+
+
+def _evidence(session: Session, numbering: _Numbering) -> list[model.EvidenceItem]:
+    if not numbering.refs:
+        return []
+    rows = {
+        row.id: row
+        for row in session.scalars(select(Evidence).where(Evidence.id.in_(numbering.refs)))
+    }
+    return [
+        model.EvidenceItem(
+            ref,
+            rows[evidence_id].description,
+            rows[evidence_id].kind,
+            rows[evidence_id].source,
+            rows[evidence_id].locator,
+            rows[evidence_id].retrieved_at,
+            rows[evidence_id].sha256,
+        )
+        for evidence_id, ref in numbering.refs.items()
+        if evidence_id in rows
+    ]
+
+
+def _monitoring(
+    session: Session,
+    policy: Policy,
+    case_id: uuid.UUID,
+    users: Mapping[uuid.UUID, str],
+    numbering: _Numbering,
+    captures: Sequence[Capture],
+) -> model.Monitoring | None:
+    watch = session.get(Watch, case_id)
+    if watch is None:
+        return None
+    runs = list(
+        session.scalars(
+            select(MonitorRun).where(MonitorRun.case_id == case_id).order_by(MonitorRun.started_at)
+        )
+    )
+    saved: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for capture in captures:
+        if capture.hit_id is not None:
+            saved.setdefault(capture.hit_id, []).append(capture.screenshot_id)
+    found = list(
+        session.scalars(
+            select(Hit)
+            .where(Hit.case_id == case_id)
+            .order_by(Hit.published_at.desc().nulls_last(), Hit.title)
+        )
+    )
+    items = {hit.id: _hit(policy, hit, users, numbering, saved.get(hit.id, [])) for hit in found}
+    return model.Monitoring(
+        interval_hours=watch.interval_hours,
+        ends_on=watch.ends_on,
+        active=watch.active,
+        stopped_reason=watch.stopped_reason,
+        runs=len(runs),
+        covered_from=runs[0].period_from if runs else None,
+        covered_to=runs[-1].period_to if runs else None,
+        lines=[_monitor_line(policy, source, runs) for source in watch.sources],
+        relevant=[items[h.id] for h in found if h.status == "relevant"],
+        dismissed=[items[h.id] for h in found if h.status == "irrelevant"],
+        pending=[items[h.id] for h in found if h.status == "pending"],
+    )
+
+
+def _monitor_line(policy: Policy, source_id: str, runs: Sequence[MonitorRun]) -> model.MonitorLine:
+    source = policy.source(source_id)
+    outcomes = [run.sources.get(source_id, {}) for run in runs]
+    ok = [o for o in outcomes if o.get("status") == "ok"]
+    skipped = [o for o in outcomes if o.get("status") == "skipped"]
+    return model.MonitorLine(
+        label=source.label,
+        reliability=source.reliability.value,
+        runs=len(outcomes),
+        runs_ok=len(ok),
+        runs_failed=sum(1 for o in outcomes if o.get("status") == "failed"),
+        skip_reason=str(skipped[-1].get("reason")) if skipped and not ok else None,
+        items=sum(int(o.get("items", 0)) for o in ok),
+        hits=sum(int(o.get("hits", 0)) for o in ok),
+    )
+
+
+def _hit(
+    policy: Policy,
+    hit: Hit,
+    users: Mapping[uuid.UUID, str],
+    numbering: _Numbering,
+    screenshots: Sequence[uuid.UUID],
+) -> model.HitItem:
+    return model.HitItem(
+        source=policy.source(hit.source).label,
+        title=hit.title,
+        url=hit.url,
+        published_at=hit.published_at,
+        snippet=hit.snippet,
+        target=hit.target,
+        band=hit.band,
+        score=f"{hit.score:.2f}",
+        reasons=[
+            model.Reason(
+                str(reason["code"]), {k: str(v) for k, v in dict(reason.get("values", {})).items()}
+            )
+            for reason in hit.reasons
+        ],
+        status=hit.status,
+        decided_by=users.get(hit.decided_by) if hit.decided_by else None,
+        decided_at=hit.decided_at,
+        note=hit.decision_note,
+        evidence=numbering.ref(hit.evidence_id) or "",
+        captures=[ref for shot in screenshots if (ref := numbering.ref(shot))],
+    )
+
+
+def _preview(blobs: BlobStore | None, sha256: str | None) -> str:
+    """The screenshot's preview as base64, read through the store's integrity check."""
+    if blobs is None or sha256 is None:
+        return ""
+    return base64.b64encode(preview_png(blobs.get(sha256))).decode("ascii")
+
+
+def _capture(
+    capture: Capture,
+    users: Mapping[uuid.UUID, str],
+    numbering: _Numbering,
+    preview: str,
+) -> model.CaptureItem:
+    screenshot = numbering.ref(capture.screenshot_id) or ""
+    html = numbering.ref(capture.html_id) or ""
+    return model.CaptureItem(
+        title=capture.title,
+        url=capture.url,
+        final_url=capture.final_url,
+        captured_at=capture.captured_at,
+        http_status=capture.http_status,
+        complete=capture.complete,
+        truncated=capture.truncated,
+        refused_requests=capture.refused_requests,
+        screenshot=screenshot,
+        html=html,
+        preview=preview,
+        archive_state=capture.archive_state,
+        archive_url=capture.archive_url,
+        archived_at=capture.archived_at,
+        archive_note=capture.archive_note,
+        requested_by=users.get(capture.requested_by, "?"),
+    )

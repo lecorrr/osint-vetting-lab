@@ -1,0 +1,147 @@
+name: osint-vetting-lab
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+# One image for every app service. Only migrate builds it: a build per service gives each
+# its own image id, and Compose then recreates the others whenever the tag moves.
+x-app: &app
+  image: osint-vetting-lab:${APP_VERSION:-local}
+  pull_policy: never
+  user: "10001:10001"
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging: *logging
+
+x-app-environment: &app-environment
+  VETLAB_DATABASE_URL: postgresql+psycopg://vetlab_app:${VETLAB_APP_PASSWORD:?set VETLAB_APP_PASSWORD in .env}@postgres:5432/vetlab
+  VETLAB_COMPANIES_HOUSE_API_KEY: ${VETLAB_COMPANIES_HOUSE_API_KEY:-}
+  VETLAB_COURTLISTENER_TOKEN: ${VETLAB_COURTLISTENER_TOKEN:-}
+  VETLAB_HIBP_API_KEY: ${VETLAB_HIBP_API_KEY:-}
+  VETLAB_WAYBACK_ACCESS_KEY: ${VETLAB_WAYBACK_ACCESS_KEY:-}
+  VETLAB_WAYBACK_SECRET_KEY: ${VETLAB_WAYBACK_SECRET_KEY:-}
+  VETLAB_MONITORING_FILE: /etc/vetlab/monitoring.yaml
+  VETLAB_CAPTURE_SERVICE_URL: http://capture:8100
+  VETLAB_CAPTURE_TOKEN: ${VETLAB_CAPTURE_TOKEN:?set VETLAB_CAPTURE_TOKEN in .env}
+  # Only the demo renders pages in this container (its own synthetic ones); Docker's default
+  # seccomp profile does not give Chromium the namespaces its sandbox needs.
+  VETLAB_BROWSER_SANDBOX: "false"
+  VETLAB_SCREENING_PER_MINUTE: ${VETLAB_SCREENING_PER_MINUTE:-6}
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: vetlab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      VETLAB_OWNER_PASSWORD: ${VETLAB_OWNER_PASSWORD:?set VETLAB_OWNER_PASSWORD in .env}
+      VETLAB_APP_PASSWORD: ${VETLAB_APP_PASSWORD:?set VETLAB_APP_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres/roles.sql:/etc/vetlab/roles.sql:ro
+      - ./deploy/postgres/init-roles.sh:/docker-entrypoint-initdb.d/init-roles.sh:ro
+    ports:
+      - 127.0.0.1:${POSTGRES_PORT:-55432}:5432
+    healthcheck:
+      # Over TCP: during first-time init the server only listens on its socket.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=postgres", "--dbname=vetlab"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *app
+    build: .
+    command: ["db", "upgrade"]
+    environment:
+      VETLAB_DATABASE_URL: postgresql+psycopg://vetlab_owner:${VETLAB_OWNER_PASSWORD:?set VETLAB_OWNER_PASSWORD in .env}@postgres:5432/vetlab
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    mem_limit: 256m
+
+  api:
+    <<: *app
+    environment: *app-environment
+    volumes:
+      - evidence:/var/lib/vetlab/evidence
+      - ./deploy/monitoring.yaml:/etc/vetlab/monitoring.yaml:ro
+    networks: [default, browsing]
+    shm_size: 256m
+    ports:
+      - 127.0.0.1:${API_PORT:-8000}:8000
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    mem_limit: 1g
+
+  # Renders the pages analysts ask to save. The browser opens hostile pages, so it runs
+  # here alone: no database credentials, no evidence volume, and not on the network the
+  # database is on. The API reaches it on the "browsing" network.
+  capture:
+    <<: *app
+    command: ["capture-service", "--host", "0.0.0.0", "--port", "8100"]
+    environment:
+      VETLAB_CAPTURE_TOKEN: ${VETLAB_CAPTURE_TOKEN:?set VETLAB_CAPTURE_TOKEN in .env}
+      VETLAB_BROWSER_SANDBOX: "false"  # see the threat model in ARCHITECTURE.md
+    networks: [browsing]
+    shm_size: 256m
+    tmpfs:
+      - /tmp:size=512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    mem_limit: 1g
+
+  # Runs the due monitoring watches every hour and collects finished archive copies.
+  scheduler:
+    <<: *app
+    command: ["monitor", "run-due", "--every", "3600"]
+    environment: *app-environment
+    volumes:
+      - evidence:/var/lib/vetlab/evidence
+      - ./deploy/monitoring.yaml:/etc/vetlab/monitoring.yaml:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    mem_limit: 512m
+
+  # The fictional sources, for trying the API by hand: point the keys at it in .env with
+  # VETLAB_COMPANIES_HOUSE_URL=http://127.0.0.1:8090/companies-house and so on.
+  synthetic:
+    <<: *app
+    profiles: [synthetic]
+    command: ["world", "serve", "--host", "0.0.0.0", "--port", "8090"]
+    ports:
+      - 127.0.0.1:${SYNTHETIC_PORT:-8090}:8090
+    depends_on: []
+    mem_limit: 256m
+
+networks:
+  default:
+  browsing:
+
+volumes:
+  postgres-data:
+  evidence:
