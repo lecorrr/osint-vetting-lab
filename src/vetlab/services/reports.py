@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from vetlab.blobs import BlobStore
+from vetlab.core.graph import CANDIDATE, Graph, Step, radial_layout
 from vetlab.core.images import (
     WARNINGS,
     Depicts,
@@ -43,6 +44,7 @@ from vetlab.reporting.images import preview_png
 from vetlab.reporting.render import render_html, render_pdf
 from vetlab.services import audit
 from vetlab.services.cases import latest_screening, visible_case
+from vetlab.services.graph import case_graph
 from vetlab.services.review import finding_evidence
 from vetlab.services.screening import SCREENING_SOURCES
 from vetlab.services.users import Actor
@@ -65,7 +67,7 @@ def render_report(
     language: str,
     fmt: str,
     now: datetime,
-    blobs: BlobStore | None = None,
+    blobs: BlobStore,
 ) -> RenderedReport:
     data = build_report(session, actor, case_id, policy, now, blobs)
     html = render_html(data, language)
@@ -100,10 +102,8 @@ def build_report(
     case_id: uuid.UUID,
     policy: Policy,
     now: datetime,
-    blobs: BlobStore | None = None,
+    blobs: BlobStore,
 ) -> model.ReportData:
-    """The report's content. Without `blobs` the saved pages are listed without their
-    screenshot previews."""
     case = visible_case(session, actor, case_id)
     subject = session.get_one(Subject, case.id)
     consent = session.get(Consent, case.id)
@@ -163,6 +163,7 @@ def build_report(
         _capture(c, users, numbering, _preview(blobs, shots.get(c.screenshot_id))) for c in captures
     ]
     image_items = _images(session, case.id, users, numbering, blobs)
+    connections = _connections(case_graph(session, actor, case.id, policy, blobs).graph, numbering)
     consent_document = numbering.ref(consent.document_id) if consent else None
     evidence = _evidence(session, numbering)
     return model.ReportData(
@@ -212,7 +213,65 @@ def build_report(
         monitoring=monitoring,
         captures=capture_items,
         images=image_items,
+        connections=connections,
     )
+
+
+def _connections(graph: Graph, numbering: _Numbering) -> model.Connections:
+    places = radial_layout(graph)
+    nodes = [
+        model.DiagramNode(
+            key=node.key,
+            kind=node.kind.value,
+            label=node.label,
+            candidate=node.key == CANDIDATE,
+            risks=[flag.value for flag in node.risks],
+            x=places[node.key][0],
+            y=places[node.key][1],
+        )
+        for node in sorted(graph.nodes.values(), key=lambda node: node.key)
+    ]
+    edges = []
+    for edge in graph.edges:
+        shares = [link.share_percent for link in edge.links if link.share_percent is not None]
+        edges.append(
+            model.DiagramEdge(
+                source=edge.source,
+                target=edge.target,
+                firm=edge.firm,
+                relations=list(dict.fromkeys(link.relation.value for link in edge.links)),
+                share_percent=max(shares) if shares else None,
+            )
+        )
+    paths = [
+        model.RiskPath(
+            steps=[
+                model.PathStep(
+                    relations=list(dict.fromkeys(link.relation.value for link in step.edge.links)),
+                    forward=step.forward,
+                    firm=step.edge.firm,
+                    evidence=_refs(_step_evidence(graph, step), numbering),
+                    label=graph.nodes[step.end].label,
+                    risks=[flag.value for flag in graph.nodes[step.end].risks],
+                )
+                for step in path.steps
+            ],
+            firm=path.firm,
+        )
+        for path in graph.risk_paths()
+    ]
+    return model.Connections(graph.nodes[CANDIDATE].label, nodes, edges, paths)
+
+
+def _step_evidence(graph: Graph, step: Step) -> list[str]:
+    """What a step rests on: its links, and the listing or court record behind any risk
+    of the node it reaches."""
+    items = [item for link in step.edge.links for item in link.evidence]
+    return list(dict.fromkeys([*items, *graph.nodes[step.end].evidence]))
+
+
+def _refs(items: Sequence[str], numbering: _Numbering) -> list[str]:
+    return [ref for item in items if (ref := numbering.ref(uuid.UUID(item)))]
 
 
 def _level(level: Level) -> model.LevelInfo:

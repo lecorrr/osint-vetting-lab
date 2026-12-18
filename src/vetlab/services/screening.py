@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from vetlab.blobs import BlobStore
 from vetlab.core.claims import undisclosed_affiliations
-from vetlab.core.countries import country_code, country_in
+from vetlab.core.countries import country_code
 from vetlab.core.matching import match_case, match_person
 from vetlab.core.model import (
     OWNERSHIP_ROLES,
@@ -372,16 +372,14 @@ class _Run:
         owners = tuple(
             linking.CoOwner(
                 other.name,
-                bool(other.code) or looks_like_org(other.name),
-                country_in(other.name)
-                or country_code(other.citizenship or "")
-                or ("UA" if other.code else None),
+                linking.is_organisation(other.name, other.code),
+                linking.owner_country(other.name, other.citizenship, other.code),
                 other.kind,
             )
             for other in company.roles
             if other.kind in ("founder", "beneficiary")
             and other.seq != role.seq
-            and match_person(self.query, PersonRecord((other.name,))).band is Band.NONE
+            and linking.is_someone_else(self.query, other.name)
         )
         self.linked[key] = linking.LinkedOrg(
             match,

@@ -12,7 +12,7 @@ import json
 import tempfile
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urljoin
@@ -38,6 +38,7 @@ from vetlab.services import (
     users,
 )
 from vetlab.services.cases import ConsentInput, Document, NewCase, NewClaim, NewSubject
+from vetlab.services.graph import case_graph, export_graph
 from vetlab.services.images import NewImage
 from vetlab.services.monitoring import FeedConfig, MonitoringConfig, WatchInput
 from vetlab.services.reports import render_report
@@ -81,6 +82,9 @@ class CaseOutcome:
     capture_problem: str | None = None
     images: int = 0
     relevant_images: int = 0
+    connections: int = 0  # people, companies and cases in the graph, the candidate included
+    risk_paths: int = 0
+    exports: list[Path] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -238,6 +242,8 @@ def _run_case(
         cases.approve_case(session, supervisor, case_id, clock())
     with wiring.sessions.begin() as session:
         reports = _write_reports(session, analyst, case_id, wiring, out, candidate.key, clock)
+        exports = _write_exports(session, analyst, case_id, wiring, out, candidate.key, clock)
+        found = case_graph(session, analyst, case_id, policy, wiring.blobs).graph
         checks = review.latest_checks(session, analyst, case_id)
         findings = review.list_findings(session, analyst, case_id)
         reference = cases.visible_case(session, analyst, case_id).reference
@@ -260,6 +266,9 @@ def _run_case(
         monitored.problem,
         len(script.images),
         imaged,
+        len(found.nodes),
+        len(found.risk_paths()),
+        exports,
     )
 
 
@@ -445,6 +454,27 @@ def _decide(
         confirmed += int(confirm)
         rejected += int(not confirm)
     return confirmed, rejected, unexpected
+
+
+def _write_exports(
+    session: Session,
+    analyst: Actor,
+    case_id: uuid.UUID,
+    wiring: Wiring,
+    out: Path,
+    key: str,
+    clock: Callable[[], datetime],
+) -> list[Path]:
+    """The connections for Gephi and for Maltego, beside the reports."""
+    written = []
+    for fmt in ("gexf", "maltego"):
+        exported = export_graph(
+            session, analyst, case_id, wiring.settings.policy, wiring.blobs, fmt=fmt, now=clock()
+        )
+        path = out / f"{key}-connections.{exported.suffix}"
+        path.write_bytes(exported.body)
+        written.append(path)
+    return written
 
 
 def _write_reports(

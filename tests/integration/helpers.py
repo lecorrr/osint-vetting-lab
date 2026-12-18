@@ -1,9 +1,12 @@
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from vetlab.core.model import ClaimRole
-from vetlab.services import cases
+from vetlab.db.tables import Check, Match
+from vetlab.services import cases, review, screening
 from vetlab.services.cases import ConsentInput, NewCase, NewClaim, NewSubject
+from vetlab.services.screening import ScreeningTools
 from vetlab.services.users import Actor
 from vetlab.synthetic.world import Candidate
 from vetlab.wiring import Wiring
@@ -67,3 +70,44 @@ def open_case(
             now=now(),
         )
     return case_id
+
+
+def screen(
+    wiring: Wiring,
+    tools: ScreeningTools,
+    actor: Actor,
+    case_id: uuid.UUID,
+    clock: Callable[[], datetime],
+) -> uuid.UUID:
+    with wiring.sessions.begin() as session:
+        return screening.run_screening(session, actor, case_id, tools, clock)
+
+
+def matches_of(wiring: Wiring, actor: Actor, case_id: uuid.UUID) -> list[Match]:
+    with wiring.sessions() as session:
+        return review.latest_matches(session, actor, case_id)
+
+
+def checks_of(wiring: Wiring, actor: Actor, case_id: uuid.UUID) -> list[Check]:
+    with wiring.sessions() as session:
+        return review.latest_checks(session, actor, case_id)
+
+
+def decide(
+    wiring: Wiring,
+    actor: Actor,
+    case_id: uuid.UUID,
+    match: Match,
+    confirm: bool,
+    clock: Callable[[], datetime],
+) -> None:
+    with wiring.sessions.begin() as session:
+        review.decide_match(
+            session,
+            actor,
+            case_id,
+            match.id,
+            confirm=confirm,
+            reason="Reviewed against the record and the candidate's file.",
+            now=clock(),
+        )

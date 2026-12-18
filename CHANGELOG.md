@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.4.0 (2026-12-18)
+
+Link analysis.
+
+- A case's connections as a graph of people, organisations and court cases
+  (`GET /v1/cases/{id}/graph`), built from what the case holds: the candidate's register
+  and court matches, the companies they name expanded from the register records kept as
+  evidence (other founders, beneficial owners with their shares, heads), the stated history
+  with the officers or founders its checks found, second-hop listings and relevant
+  mentions. Nothing is searched again.
+- Every link has a basis (register, court record, the candidate's claim), a status
+  (confirmed, undecided, unverified, contradicted) and the evidence it rests on. A rejected
+  match leaves nothing behind, and a listing found through it goes with it; a listing marks
+  someone only once confirmed. Undeclared companies are marked.
+- Path questions: the shortest paths from the candidate to any node, firm ones first
+  (`GET .../graph/paths?to=`), and the best path to every node flagged for sanctions, PEP
+  status, a hostile state or a court case.
+- The report's new Connections section draws the graph as inline SVG, the candidate in the
+  middle, and lists the paths to risks with their evidence, in Ukrainian and English.
+- Exports (`GET .../graph/export?format=`): GEXF 1.3 for Gephi with the layout and colours,
+  validated in the tests against the published schema; CSV tables for Maltego's
+  "Import a 3rd Party Table" wizard, one per kind of link, with a README; GraphML for other
+  tools. Exports are rate-limited and audited (`graph.exported`). Text XML cannot carry is
+  replaced, and CSV cells that would start a spreadsheet formula get an apostrophe.
+- The demo writes each case's GEXF and Maltego files beside its reports and prints the size
+  of each graph and its number of paths to risks.
+- Which register entries count as someone other than the candidate, and where an owner is
+  from, are now decided in one place for the screening and the graph.
+- `lxml` joins the development dependencies, for schema validation in the tests.
+
 ## 0.3.0 (2026-12-18)
 
 Images.

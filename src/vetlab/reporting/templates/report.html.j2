@@ -144,6 +144,33 @@
 <p>{{ t("none") }}</p>
 {% endfor %}
 
+{% if data.connections %}
+{% set links = data.connections %}
+<h2>{{ t("connections") }}</h2>
+<p class="small muted">{{ t("connections_note") }}</p>
+{% if links.edges %}
+<div class="diagram">{{ links | diagram }}</div>
+<p class="small muted">{{ t("connections_legend") }}</p>
+{% endif %}
+<h3>{{ t("risk_paths") }}</h3>
+{% if links.paths %}
+<p class="small muted">{{ t("paths_note") }}</p>
+<table class="small paths">
+  <tr><th>#</th><th>{{ t("path") }}</th><th>{{ t("path_basis") }}</th><th>{{ t("evidence") }}</th></tr>
+  {% for path in links.paths %}
+  <tr>
+    <td>{{ loop.index }}</td>
+    <td>{{ links.candidate }}{% for step in path.steps %} {{ step | step_arrow }} {{ step.label }}{% if step.risks %} <span class="warn">[{{ step.risks | flags }}]</span>{% endif %}{% endfor %}</td>
+    <td>{% if path.firm %}{{ t("path_firm") }}{% else %}{{ t("path_weak") }}{% endif %}</td>
+    <td>{{ path.evidence | join(", ") }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p>{{ t("no_risk_paths") }}</p>
+{% endif %}
+{% endif %}
+
 {% macro hit_block(hit) %}
 <div class="match">
   <div class="head">

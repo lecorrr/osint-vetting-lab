@@ -197,34 +197,14 @@ class CompaniesHouse:
     def company(self, number: str) -> tuple[CompanyProfile | None, Fetched]:
         fetched = self._http.get(f"/company/{_company_number(number)}")
         profile = self._parse(fetched, _CompanyProfile, empty_on_404=True)
-        if profile is None:
-            return None, fetched
-        return CompanyProfile(
-            profile.company_name,
-            profile.company_number,
-            profile.company_status,
-            profile.date_of_creation,
-            profile.date_of_cessation,
-            profile.company_type,
-        ), fetched
+        return (_profile(profile) if profile else None), fetched
 
     def officers(self, number: str) -> tuple[list[CompanyOfficer], Fetched]:
         fetched = self._http.get(
             f"/company/{_company_number(number)}/officers", {"items_per_page": 100}
         )
         result = self._parse(fetched, _OfficerList, empty_on_404=True)
-        officers = [
-            CompanyOfficer(
-                item.name,
-                item.officer_role,
-                item.appointed_on,
-                item.resigned_on,
-                _birth(item.date_of_birth),
-                item.nationality,
-            )
-            for item in (result.items if result else [])
-        ]
-        return officers, fetched
+        return (_officers(result) if result else []), fetched
 
     def _parse[M: BaseModel](
         self, fetched: Fetched, model: type[M], *, empty_on_404: bool
@@ -238,6 +218,48 @@ class CompaniesHouse:
                 self.source,
                 f"{fetched.url} has an unexpected shape: {error.error_count()} problems",
             ) from error
+
+
+def parse_profile(body: bytes) -> CompanyProfile:
+    """A company profile as the API sent it, read back from stored evidence."""
+    return _profile(_stored(body, _CompanyProfile))
+
+
+def parse_officers(body: bytes) -> list[CompanyOfficer]:
+    """A company's officer list as the API sent it, read back from stored evidence."""
+    return _officers(_stored(body, _OfficerList))
+
+
+def _stored[M: BaseModel](body: bytes, model: type[M]) -> M:
+    try:
+        return model.model_validate_json(body)
+    except ValidationError as error:
+        raise SourceError(SOURCE, "a stored response has an unexpected shape") from error
+
+
+def _profile(profile: _CompanyProfile) -> CompanyProfile:
+    return CompanyProfile(
+        profile.company_name,
+        profile.company_number,
+        profile.company_status,
+        profile.date_of_creation,
+        profile.date_of_cessation,
+        profile.company_type,
+    )
+
+
+def _officers(result: _OfficerList) -> list[CompanyOfficer]:
+    return [
+        CompanyOfficer(
+            item.name,
+            item.officer_role,
+            item.appointed_on,
+            item.resigned_on,
+            _birth(item.date_of_birth),
+            item.nationality,
+        )
+        for item in result.items
+    ]
 
 
 def _company_number(number: str) -> str:

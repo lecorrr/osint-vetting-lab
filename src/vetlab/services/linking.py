@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from vetlab.core.claims import Affiliation, hostile_state_links
+from vetlab.core.countries import country_code, country_in
 from vetlab.core.matching import match_org, match_person
 from vetlab.core.model import (
     Band,
@@ -22,7 +23,7 @@ from vetlab.core.model import (
     PersonQuery,
     PersonRecord,
 )
-from vetlab.core.orgs import org_key
+from vetlab.core.orgs import looks_like_org, org_key
 from vetlab.core.translit import skeleton
 from vetlab.db import registry
 from vetlab.db.registry import SanctionsRow, SnapshotInfo
@@ -30,6 +31,24 @@ from vetlab.db.tables import Match
 from vetlab.services.recording import Recorder
 
 SANCTIONS = "opensanctions"
+
+
+def is_someone_else(query: PersonQuery, name: str) -> bool:
+    """Whether a register entry names someone other than the candidate. An entry that even
+    resembles the candidate is left to the candidate's own matches, never drawn as a third
+    person."""
+    return match_person(query, PersonRecord((name,))).band is Band.NONE
+
+
+def is_organisation(name: str, code: str | None) -> bool:
+    """A register code or an organisation's name gives an owner entry away as a company."""
+    return bool(code) or looks_like_org(name)
+
+
+def owner_country(name: str, citizenship: str | None, code: str | None) -> str | None:
+    """A country in the entry's own text, as the Ukrainian register adds them, then its
+    citizenship; an entry with a Ukrainian register code is Ukrainian."""
+    return country_in(name) or country_code(citizenship or "") or ("UA" if code else None)
 
 
 @dataclass(frozen=True)

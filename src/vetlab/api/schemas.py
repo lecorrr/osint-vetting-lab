@@ -322,3 +322,63 @@ class ImageOut(BaseModel):
     decided_at: datetime | None
     decision_note: str | None
     added_at: datetime
+
+
+GraphFormat = Literal["gexf", "graphml", "maltego"]
+NodeKey = Annotated[str, StringConstraints(min_length=1, max_length=300)]
+
+
+class LinkOut(BaseModel):
+    relation: str
+    basis: str  # register, claim, court
+    status: str  # confirmed, unconfirmed, unverified, contradicted
+    firm: bool
+    share_percent: float | None
+    start: str | None
+    end: str | None
+    evidence: list[uuid.UUID]
+
+
+class NodeOut(BaseModel):
+    key: str
+    kind: str  # person, organisation, court_case
+    label: str
+    identifier: str | None
+    country: str | None
+    flags: list[str]
+    details: dict[str, str]
+    mentions: int
+    evidence: list[uuid.UUID]  # behind its flags: a listing, a court record
+    distance: int | None  # hops from the candidate; None when nothing connects them
+    x: float  # a radial layout in [-1, 1], the candidate in the middle
+    y: float
+
+
+class EdgeOut(BaseModel):
+    source: str
+    target: str
+    firm: bool
+    links: list[LinkOut]
+
+
+class StepOut(BaseModel):
+    start: str
+    end: str
+    forward: bool  # the edge runs from start to end, not the other way
+    firm: bool
+    relations: list[str]
+
+
+class PathOut(BaseModel):
+    keys: list[str]
+    firm: bool
+    weak_steps: int
+    steps: list[StepOut]
+
+
+class GraphOut(BaseModel):
+    reference: str
+    screened_at: datetime | None
+    nodes: list[NodeOut]
+    edges: list[EdgeOut]
+    risk_paths: list[PathOut]

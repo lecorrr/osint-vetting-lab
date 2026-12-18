@@ -72,6 +72,45 @@ TEXT: dict[str, tuple[str, str]] = {
     "decided": ("Рішення ухвалив", "Decided by"),
     "reason_note": ("Обґрунтування", "Reason"),
     "how_linked": ("Зв'язок з особою", "Link to the person"),
+    "connections": ("Зв'язки", "Connections"),
+    "connections_note": (
+        "Зв'язки зібрано з підтверджених і ще не вирішених збігів, заявленої історії та "
+        "записів реєстрів, збережених як докази; нових пошуків не проводилося. Людей "
+        "реєстри не позначають ідентифікатором, тож їх зіставлено за іменем.",
+        "The connections come from the confirmed and undecided matches, the stated "
+        "history and the register records kept as evidence; nothing was searched again. "
+        "Registers give people no identifier, so people are joined by name.",
+    ),
+    "connections_legend": (
+        "Коло: особа; квадрат: організація; ромб: судова справа. Червоним позначено "
+        "санкції, ПЗО, державу-агресора та судові справи. Суцільна лінія спирається на "
+        "запис реєстру чи суду, підтверджений аналітиком; пунктирна лінія спирається на "
+        "заяву кандидата або ще не вирішений збіг.",
+        "Circle: person; square: organisation; diamond: court case. Red marks sanctions, "
+        "politically exposed persons, hostile states and court cases. A solid line rests "
+        "on a register or court record the analyst confirmed; a dashed line on the "
+        "candidate's own claim or on a match not yet decided.",
+    ),
+    "diagram_title": ("Схема зв'язків кандидата", "Diagram of the candidate's connections"),
+    "risk_paths": ("Шляхи до ризиків", "Paths to risks"),
+    "path": ("Шлях", "Path"),
+    "paths_note": (
+        "Найкоротший шлях від кандидата до кожного позначеного ризиком вузла. Стрілка "
+        "вказує від того, хто має роль, до організації чи справи, де вона є.",
+        "The shortest path from the candidate to each node marked with a risk. An arrow "
+        "points from whoever holds a role to the organisation or case they hold it in.",
+    ),
+    "path_basis": ("Підстава", "Basis"),
+    "path_firm": ("записи реєстрів і судів", "register and court records"),
+    "path_weak": (
+        "частково на заяві кандидата або не вирішеному збігу",
+        "partly on the candidate's claim or an undecided match",
+    ),
+    "no_risk_paths": (
+        "Серед зв'язків немає санкцій, ПЗО, держав-агресорів чи судових справ.",
+        "No sanctions, politically exposed persons, hostile states or court cases "
+        "among the connections.",
+    ),
     "score": ("Оцінка збігу", "Match score"),
     "sources": ("Джерела", "Sources consulted"),
     "source": ("Джерело", "Source"),
@@ -329,6 +368,17 @@ ROLES = {
     "signer": ("підписант", "signatory"),
     "member": ("член органу управління", "board member"),
     "co_owner": ("співвласник", "co-owner"),
+    "signatory": ("підписант", "signatory"),
+    "secretary": ("секретар", "secretary"),
+    "officer": ("посадова особа", "officer"),
+    "party": ("сторона справи", "party to the case"),
+}
+
+FLAGS = {
+    "sanctioned": ("під санкціями", "sanctioned"),
+    "pep": ("публічно значуща особа", "politically exposed person"),
+    "hostile_state": ("держава-агресор", "hostile state"),
+    "litigation": ("судова справа", "court case"),
 }
 
 FACTS = {

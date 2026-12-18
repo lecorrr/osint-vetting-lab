@@ -26,6 +26,10 @@ from vetlab.sources.companies_house import CompaniesHouse, claim_role
 
 EDR = "ua_edr"
 COMPANIES_HOUSE = "gb_companies_house"
+# What verification calls the register documents it keeps, read back by the graph.
+COMPANY_RECORD = "Company record"
+COMPANY_PROFILE = "Company profile"
+COMPANY_OFFICERS = "Company officers"
 _ROLE_CODES = frozenset(
     {
         CheckCode.ROLE_ON_REGISTER,
@@ -53,11 +57,16 @@ def core_claim(claim: Claim) -> CoreClaim:
 
 def edr_claim_role(role: EdrRoleRow) -> ClaimRole | None:
     """The claim role an entry in the Ukrainian register amounts to."""
-    if role.kind == "founder":
+    return edr_role(role.kind, role.position)
+
+
+def edr_role(kind: str, position: str | None) -> ClaimRole | None:
+    """The claim role of a register entry's kind; of the signers only the head counts."""
+    if kind == "founder":
         return ClaimRole.FOUNDER
-    if role.kind == "beneficiary":
+    if kind == "beneficiary":
         return ClaimRole.BENEFICIAL_OWNER
-    if role.kind == "member" or (role.kind == "signer" and role.position == "керівник"):
+    if kind == "member" or (kind == "signer" and position == "керівник"):
         return ClaimRole.DIRECTOR
     return None
 
@@ -200,7 +209,7 @@ def _edr_facts(
         recorded_roles=_EDR_ROLES,
     )
     evidence = recorder.record_evidence(
-        EDR, snapshot, f"ua_edr:{company.edrpou}", edr_company_record(company), "Company record"
+        EDR, snapshot, f"ua_edr:{company.edrpou}", edr_company_record(company), COMPANY_RECORD
     )
     return facts, evidence
 
@@ -209,11 +218,11 @@ def _companies_house_facts(
     recorder: Recorder, house: CompaniesHouse, number: str
 ) -> tuple[OrgFacts, uuid.UUID, uuid.UUID]:
     profile, fetched = house.company(number)
-    profile_evidence = recorder.api_evidence(COMPANIES_HOUSE, fetched, "Company profile")
+    profile_evidence = recorder.api_evidence(COMPANIES_HOUSE, fetched, COMPANY_PROFILE)
     if profile is None:
         return OrgFacts(register=COMPANIES_HOUSE, found=False), profile_evidence, profile_evidence
     officers, fetched_officers = house.officers(number)
-    officers_evidence = recorder.api_evidence(COMPANIES_HOUSE, fetched_officers, "Company officers")
+    officers_evidence = recorder.api_evidence(COMPANIES_HOUSE, fetched_officers, COMPANY_OFFICERS)
     people = tuple(
         OrgPerson(officer.name, ClaimRole.DIRECTOR, officer.appointed_on, officer.resigned_on)
         for officer in officers

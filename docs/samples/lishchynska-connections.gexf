@@ -1,0 +1,162 @@
+<?xml version='1.0' encoding='utf-8'?>
+<gexf xmlns="http://gexf.net/1.3" xmlns:viz="http://gexf.net/1.3/viz" version="1.3">
+  <meta lastmodifieddate="2026-12-18">
+    <creator>osint-vetting-lab 0.4.0</creator>
+    <description>Connections in vetting case VET-2026-6B6BC1, from the screening of 2026-12-18</description>
+  </meta>
+  <graph mode="static" defaultedgetype="directed">
+    <attributes class="node" mode="static">
+      <attribute id="key" title="key" type="string" />
+      <attribute id="kind" title="kind" type="string" />
+      <attribute id="identifier" title="identifier" type="string" />
+      <attribute id="country" title="country" type="string" />
+      <attribute id="flags" title="flags" type="string" />
+      <attribute id="risk" title="risk" type="boolean" />
+      <attribute id="distance" title="distance" type="integer" />
+      <attribute id="mentions" title="mentions" type="integer" />
+      <attribute id="details" title="details" type="string" />
+      <attribute id="evidence" title="evidence" type="string" />
+    </attributes>
+    <attributes class="edge" mode="static">
+      <attribute id="relations" title="relations" type="string" />
+      <attribute id="basis" title="basis" type="string" />
+      <attribute id="status" title="status" type="string" />
+      <attribute id="firm" title="firm" type="boolean" />
+      <attribute id="share_percent" title="share_percent" type="double" />
+      <attribute id="since" title="since" type="string" />
+      <attribute id="until" title="until" type="string" />
+      <attribute id="links" title="links" type="string" />
+      <attribute id="evidence" title="evidence" type="string" />
+    </attributes>
+    <nodes>
+      <node id="n0" label="Оксана Ліщинська">
+        <attvalues>
+          <attvalue for="key" value="candidate" />
+          <attvalue for="kind" value="person" />
+          <attvalue for="country" value="UA" />
+          <attvalue for="risk" value="false" />
+          <attvalue for="distance" value="0" />
+          <attvalue for="mentions" value="0" />
+        </attvalues>
+        <viz:color r="27" g="27" b="27" a="1.0" />
+        <viz:position x="0.00" y="0.00" z="0.0" />
+        <viz:size value="16.0" />
+      </node>
+      <node id="n1" label="ТОВ «СІВЕРТ ДАТА»">
+        <attvalues>
+          <attvalue for="key" value="UA-EDR:41273902" />
+          <attvalue for="kind" value="organisation" />
+          <attvalue for="identifier" value="UA-EDR:41273902" />
+          <attvalue for="country" value="UA" />
+          <attvalue for="risk" value="false" />
+          <attvalue for="distance" value="1" />
+          <attvalue for="mentions" value="0" />
+          <attvalue for="details" value="registered=2016-03-14; status=зареєстровано" />
+        </attvalues>
+        <viz:color r="15" g="118" b="110" a="1.0" />
+        <viz:position x="250.00" y="0.00" z="0.0" />
+        <viz:size value="9.0" />
+      </node>
+      <node id="n2" label="ТОВ «ЛІЩИНА КОНСАЛТ»">
+        <attvalues>
+          <attvalue for="key" value="UA-EDR:45188224" />
+          <attvalue for="kind" value="organisation" />
+          <attvalue for="identifier" value="UA-EDR:45188224" />
+          <attvalue for="country" value="UA" />
+          <attvalue for="risk" value="false" />
+          <attvalue for="distance" value="1" />
+          <attvalue for="mentions" value="0" />
+          <attvalue for="details" value="registered=2022-05-17; status=зареєстровано" />
+        </attvalues>
+        <viz:color r="15" g="118" b="110" a="1.0" />
+        <viz:position x="-250.00" y="-0.00" z="0.0" />
+        <viz:size value="9.0" />
+      </node>
+      <node id="n3" label="Бондар Лев Михайлович">
+        <attvalues>
+          <attvalue for="key" value="person:bondar lev mihailovic" />
+          <attvalue for="kind" value="person" />
+          <attvalue for="country" value="UA" />
+          <attvalue for="risk" value="false" />
+          <attvalue for="distance" value="2" />
+          <attvalue for="mentions" value="0" />
+        </attvalues>
+        <viz:color r="31" g="95" b="168" a="1.0" />
+        <viz:position x="500.00" y="0.00" z="0.0" />
+        <viz:size value="9.0" />
+      </node>
+      <node id="n4" label="Кравець Дмитро Петрович">
+        <attvalues>
+          <attvalue for="key" value="person:dmitro kravec petrovic" />
+          <attvalue for="kind" value="person" />
+          <attvalue for="country" value="UA" />
+          <attvalue for="risk" value="false" />
+          <attvalue for="distance" value="2" />
+          <attvalue for="mentions" value="0" />
+        </attvalues>
+        <viz:color r="31" g="95" b="168" a="1.0" />
+        <viz:position x="-500.00" y="-0.00" z="0.0" />
+        <viz:size value="9.0" />
+      </node>
+    </nodes>
+    <edges>
+      <edge id="e0" source="n0" target="n1" label="employee">
+        <attvalues>
+          <attvalue for="relations" value="employee" />
+          <attvalue for="basis" value="claim" />
+          <attvalue for="status" value="unverified" />
+          <attvalue for="firm" value="false" />
+          <attvalue for="since" value="2018-09-01" />
+          <attvalue for="until" value="2022-02-01" />
+          <attvalue for="links" value="employee (claim, unverified, 2018-09-01..2022-02-01)" />
+          <attvalue for="evidence" value="80d1ca66-1d23-4b4e-a7af-2778d1dd09c2" />
+        </attvalues>
+        <viz:color r="154" g="160" b="166" a="1.0" />
+        <viz:thickness value="1.0" />
+        <viz:shape value="dashed" />
+      </edge>
+      <edge id="e1" source="n0" target="n2" label="founder, beneficial_owner, director 60%">
+        <attvalues>
+          <attvalue for="relations" value="founder, beneficial_owner, director" />
+          <attvalue for="basis" value="register, claim" />
+          <attvalue for="status" value="confirmed" />
+          <attvalue for="firm" value="true" />
+          <attvalue for="share_percent" value="60" />
+          <attvalue for="since" value="2022-05-01" />
+          <attvalue for="links" value="founder (register, confirmed); beneficial_owner (register, confirmed, 60%); director (register, confirmed); founder (claim, confirmed, 2022-05-01..)" />
+          <attvalue for="evidence" value="5402ab2d-0280-47e2-a427-b38c9189798d" />
+        </attvalues>
+        <viz:color r="95" g="99" b="104" a="1.0" />
+        <viz:thickness value="2.0" />
+        <viz:shape value="solid" />
+      </edge>
+      <edge id="e2" source="n3" target="n1" label="founder, beneficial_owner, director 100%">
+        <attvalues>
+          <attvalue for="relations" value="founder, beneficial_owner, director" />
+          <attvalue for="basis" value="register" />
+          <attvalue for="status" value="confirmed" />
+          <attvalue for="firm" value="true" />
+          <attvalue for="share_percent" value="100" />
+          <attvalue for="links" value="founder (register, confirmed); beneficial_owner (register, confirmed, 100%); director (register, confirmed)" />
+          <attvalue for="evidence" value="80d1ca66-1d23-4b4e-a7af-2778d1dd09c2" />
+        </attvalues>
+        <viz:color r="95" g="99" b="104" a="1.0" />
+        <viz:thickness value="2.0" />
+        <viz:shape value="solid" />
+      </edge>
+      <edge id="e3" source="n4" target="n2" label="founder">
+        <attvalues>
+          <attvalue for="relations" value="founder" />
+          <attvalue for="basis" value="register" />
+          <attvalue for="status" value="confirmed" />
+          <attvalue for="firm" value="true" />
+          <attvalue for="links" value="founder (register, confirmed)" />
+          <attvalue for="evidence" value="5402ab2d-0280-47e2-a427-b38c9189798d" />
+        </attvalues>
+        <viz:color r="95" g="99" b="104" a="1.0" />
+        <viz:thickness value="2.0" />
+        <viz:shape value="solid" />
+      </edge>
+    </edges>
+  </graph>
+</gexf>

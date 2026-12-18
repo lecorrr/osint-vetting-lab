@@ -205,14 +205,15 @@ def demo(out: Annotated[Path, typer.Option()] = Path("out")) -> None:
             f"findings={outcome.findings} discrepancies={outcome.discrepancies} "
             f"confirmed={outcome.confirmed} rejected={outcome.rejected} "
             f"hits={outcome.hits} relevant={outcome.relevant_hits} captures={outcome.captures} "
-            f"images={outcome.images} relevant_images={outcome.relevant_images}"
+            f"images={outcome.images} relevant_images={outcome.relevant_images} "
+            f"connections={outcome.connections} risk_paths={outcome.risk_paths}"
             + (f" UNEXPECTED={outcome.unexpected}" if outcome.unexpected else "")
         )
     problems = {outcome.capture_problem for outcome in outcomes if outcome.capture_problem}
     for problem in sorted(problems):
         print(f"captures skipped: {problem}")
         print("  install a browser for them: uv run playwright install chromium")
-    print(f"reports in {out}/")
+    print(f"reports and connection exports in {out}/")
 
 
 @app.command()

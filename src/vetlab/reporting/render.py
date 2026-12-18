@@ -21,12 +21,14 @@ from weasyprint.urls import URLFetcherResponse
 from vetlab.core.risk import Label
 from vetlab.errors import InvalidInputError
 from vetlab.reporting import i18n
+from vetlab.reporting.diagram import connections_svg
 from vetlab.reporting.model import (
     CaptureItem,
     CheckItem,
     ImageSignalItem,
     Monitoring,
     MonitorLine,
+    PathStep,
     Reason,
     ReportData,
 )
@@ -134,6 +136,9 @@ def _filters(language: str) -> dict[str, object]:
         "image_signal": lambda signal: _image_signal(signal, language),
         "withheld": lambda code: i18n.from_table(i18n.SEARCH_WITHHELD, code or "", language),
         "quoted": lambda text: f"«{text}»" if language == "uk" else f"\u201c{text}\u201d",
+        "diagram": lambda connections: connections_svg(connections, language),
+        "flags": lambda codes: "; ".join(i18n.from_table(i18n.FLAGS, c, language) for c in codes),
+        "step_arrow": lambda step: _step_arrow(step, language),
         "kilobytes": lambda size: i18n.formatted(
             i18n.TEXT, "kilobytes", {"size": f"{max(1, round(size / 1024)):,}"}, language
         ),
@@ -189,6 +194,12 @@ def _image_signal(signal: ImageSignalItem, language: str) -> str:
     if key == "gps_unusable":
         values["note"] = i18n.from_table(i18n.GPS_NOTES, values.get("note", ""), language)
     return i18n.formatted(i18n.IMAGE_SIGNALS, key, values, language)
+
+
+def _step_arrow(step: PathStep, language: str) -> str:
+    """The arrow points from whoever holds a role to where they hold it."""
+    roles = ", ".join(i18n.from_table(i18n.ROLES, code, language) for code in step.relations)
+    return f"\u2192 ({roles})" if step.forward else f"\u2190 ({roles})"
 
 
 def _check(check: CheckItem, language: str) -> str:

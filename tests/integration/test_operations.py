@@ -159,9 +159,17 @@ def test_a_draft_report_says_so_and_shows_rejected_matches_with_their_reasons(
             language="en",
             fmt="html",
             now=clock(),
+            blobs=wiring.blobs,
         ).body.decode()
         pdf = render_report(
-            session, analyst, case_id, wiring.settings.policy, language="uk", fmt="pdf", now=clock()
+            session,
+            analyst,
+            case_id,
+            wiring.settings.policy,
+            language="uk",
+            fmt="pdf",
+            now=clock(),
+            blobs=wiring.blobs,
         )
     assert "DRAFT: not approved by a supervisor" in html
     assert "Oksana LISHCHINSKAYA" in html
@@ -206,10 +214,22 @@ def test_the_demo_screens_all_three_candidates_as_scripted(
         "ostapchuk": (1, 1),
         "savchyn": (1, 1),
     }
-    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+    assert {key: (o.connections, o.risk_paths) for key, o in outcomes.items()} == {
+        "lishchynska": (5, 0),
+        "ostapchuk": (6, 1),  # the sanctioned Russian co-founder of his company
+        "savchyn": (9, 1),  # the lawsuit
+    }
+    reports = [
         f"{key}-{lang}.{fmt}"
         for key in outcomes
         for lang in ("uk", "en")
         for fmt in ("pdf", "html")
-    )
+    ]
+    exports = [
+        f"{key}-connections.{suffix}" for key in outcomes for suffix in ("gexf", "maltego.zip")
+    ]
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(reports + exports)
+    english = (tmp_path / "ostapchuk-en.html").read_text()
+    assert "<h2>Connections</h2>" in english
+    assert "[sanctioned; hostile state]" in english
     assert make_user(wiring, Role.ANALYST)  # the demo's users did not block new ones

@@ -24,7 +24,7 @@ help:
 	@echo "test      tests only (integration tests need 'make db')"
 	@echo "env       write .env with generated passwords"
 	@echo "db        start PostgreSQL from compose.yaml and apply the migrations"
-	@echo "demo      import the synthetic world and screen its three candidates; reports in out/"
+	@echo "demo      import the synthetic world and screen its three candidates; reports and exports in out/"
 	@echo "api       serve the API on 127.0.0.1:8000 from the host"
 	@echo "monitor   run the due monitoring watches once, from the host"
 	@echo "up        build the image and start the stack (database, migrations, API)"

@@ -16,6 +16,8 @@ source, a new country's register or a new risk category lands in one place.
 | what an image's metadata says, which formats and sizes are decoded | `imaging/inspect.py` |
 | which image signals there are and when they fire; which engines reverse search links to | `core/images.py` |
 | how a GPS position is placed in a country | `core/geo.py`; the outlines are rebuilt by `scripts/build_countries.py` |
+| what the connections graph is built from | `services/graph.py`; paths and the layout in `core/graph.py` |
+| a new export format | a module in `exports/` and an entry in `exports.FORMATS` |
 | a new country's company register for history checks | `services/verification.py` |
 | risk categories, levels, the matrix, source grades, hostile states | `policy.yaml` only |
 | how names are compared | `core/translit.py`, `core/names.py`, `core/matching.py` |
@@ -30,9 +32,10 @@ api | demo | capture_service
 wiring               builds adapters from settings; the one place that picks implementations
 settings             environment variables and the policy file, validated at startup
 services             use cases: access rules, one transaction each, the audit log
-db | sources | reporting | blobs | synthetic | imaging     adapters; none imports another
+db | sources | reporting | blobs | synthetic | imaging | exports
+                     adapters; none imports another
 core                 pure logic: names, matching, grading, risk, claims, image signals,
-                     perceptual hashes, country lookup, record types
+                     perceptual hashes, country lookup, the graph, record types
 errors
 ```
 
@@ -54,6 +57,10 @@ included: the core gets pixel grids and facts, never files); `make check` fails 
 | `core.images`, `core.imagehash`, `core.geo` | image facts and signals, reverse-search links; average, difference and DCT hashes; point in polygon |
 | `imaging.inspect`, `imaging.countries` | decoding a file within limits into facts, fingerprints and a fresh PNG; the bundled outlines |
 | `sources.images`, `sources.imaging_client` | downloading an image through the egress proxy; the capture service's image endpoints and their client |
+| `core.graph` | nodes, links with their basis and status, shortest paths, paths to risks, the radial layout |
+| `services.graph` | a case's graph from its matches, checks, claims, stored register records and mentions; audited exports |
+| `exports.*` | GEXF 1.3 with layout and colours, GraphML, CSV tables for Maltego |
+| `reporting.diagram` | the connections diagram as escaped inline SVG |
 | `db.registry` | loading snapshots with COPY; trigram searches over them |
 | `services.screening` | running the sources the consent covers; the second hop; history checks; breaches |
 | `services.monitoring`, `services.hits` | watches, runs and their schedule; judging mentions; alerts |
@@ -90,7 +97,10 @@ case + candidate + stated history
   -> findings: drafted from confirmed matches, standing discrepancies, relevant hits and
      relevant images, then edited; each with an Admiralty grade, likelihood and impact
   -> approval by a supervisor who did not run the case; the case is then read-only
-  -> report in Ukrainian or English, PDF or HTML
+  -> connections, on demand: a graph from the matches as decided, the register records kept
+     as evidence, the stated history and its checks, and relevant mentions; paths from the
+     candidate to every flagged node; exported as GEXF, GraphML or Maltego tables (audited)
+  -> report in Ukrainian or English, PDF or HTML, with the connections drawn
   -> purge when the retention date passes
 ```
 
@@ -138,7 +148,7 @@ it adverse, used by a few analysts and supervisors at one employer.
 **Trust boundaries:** an analyst's client and the API; the API and PostgreSQL; the
 application and the external sources; imported bulk files and the importer; the capture
 browser and the pages it opens; image files and the decoder; the API and the capture
-service; the evidence store on disk; reports leaving the system.
+service; the evidence store on disk; reports and graph exports leaving the system.
 
 **What can go wrong, and what we do about it:**
 
@@ -166,6 +176,10 @@ service; the evidence store on disk; reports leaving the system.
 | Image metadata exposes the candidate | A photo the candidate sent usually carries the place it was taken, which is often their home. The report shows such an image's country, not its coordinates or a map; the coordinates stay in the evidence for whoever is allowed to open it. |
 | Reverse image search leaks or identifies | Links are offered only for images already public and not showing a person; the analyst opens them by hand and the engine fetches the public address. Nothing is uploaded to a search engine, there is no face search, and Yandex is not offered: Ukraine sanctions it. |
 | Signals are taken as proof | Every signal is a pointer, worded as such in the report, which also says that metadata is easy to strip and forge. An image becomes a finding only when an analyst marks it relevant with a reason; drafted image findings start at "possibly true" (D3), or "probably true" when two or more warnings agree. |
+| Exports carry personal data out of the system | A GEXF, GraphML or Maltego file holds the names of the candidate and of the people linked to them, and once downloaded it is beyond the access rules and the retention date. Exports go only to those who may see the case, are rate-limited, and each is written to the audit log with its format and size; the Maltego README says to keep the files under the case file's rules. |
+| A name in register data attacks the tool it is exported to | Text XML cannot carry (control characters) is replaced before it is written, so a file always parses; every other character is escaped by the XML writer. CSV cells that start with `=`, `+`, `-` or `@` get an apostrophe, so a spreadsheet does not run them. The report's diagram escapes every name. |
+| A link is read as more than it is | Links say what they rest on (a register, a court record, a claim) and whether the analyst confirmed it; the diagram dashes the rest, and a path that rests on a claim or an undecided match says so. People are joined by name, and the report says that too. |
+| A stored register record is not what it says | The graph reads register records back from the evidence store, hash-checked; one that does not parse as a register record stops the graph with an integrity error rather than leaving a company out. |
 | A forged capture result | The API and the capture service share a token; the service listens only on the internal browsing network. |
 | Abuse or overload | Screening, captures, image uploads and downloads are rate-limited per user; every request body has a ceiling, checked by its declared length before it is read and counted when it has none, so an upload cannot fill memory before its route checks it; response and download sizes are bounded; every outbound call has a timeout. |
 | A poisoned dependency or action | Installs only from `uv.lock`; CI actions pinned to commit hashes with a read-only token; `pip-audit` and gitleaks in CI. |
@@ -188,14 +202,17 @@ application role and the refusal of unsafe input each have tests (`tests/integra
 egress proxy, the capture browser and image downloads are tested against redirects,
 subresources and addresses that must be refused (`tests/unit/test_netguard.py`,
 `tests/unit/test_capture.py`, `tests/unit/test_image_download.py`); the decoder against
-truncated, oversized, damaged and unsupported files (`tests/unit/test_inspect.py`).
+truncated, oversized, damaged and unsupported files (`tests/unit/test_inspect.py`); the
+exports against the published GEXF schema, control characters and formula cells
+(`tests/unit/test_exports.py`).
 What is not tested here: a real attacker, the production network, and the real APIs beyond
 the contract tests.
 
 ## Testing
 
-- Unit tests for the core, with Hypothesis properties for folding, scoring and the
-  perceptual hashes (each ignores a change of brightness).
+- Unit tests for the core, with Hypothesis properties for folding, scoring, the perceptual
+  hashes (each ignores a change of brightness) and the graph (every path is real and as short
+  as any).
 - Parsers tested against files the synthetic world writes independently from the published
   formats; HTTP adapters tested against the synthetic server over real HTTP; the capture
   browser tested with a real headless Chromium against a local site.

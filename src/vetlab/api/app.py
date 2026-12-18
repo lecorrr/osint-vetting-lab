@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from vetlab import __version__
-from vetlab.api import images, monitoring
+from vetlab.api import graph, images, monitoring
 from vetlab.api.deps import RateLimiter
 from vetlab.api.limits import BodyLimit, BodyTooLarge
 from vetlab.api.routes import router
@@ -106,5 +106,6 @@ def create_app(settings: Settings, clock: Callable[[], datetime] | None = None) 
     app.include_router(router)
     app.include_router(monitoring.router)
     app.include_router(images.router)
+    app.include_router(graph.router)
     app.add_middleware(BodyLimit)
     return app

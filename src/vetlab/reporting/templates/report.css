@@ -72,3 +72,6 @@ img.shot { break-inside: avoid; display: block; width: 100%; max-height: 110mm; 
 .pictures img { display: block; max-width: 100%; max-height: 95mm; border: 1px solid #d0d4d9; }
 .pictures figure.thumb img { width: 100%; height: auto; }
 .pictures figcaption { font-size: 7.6pt; color: #5f6368; margin-top: 1mm; }
+.diagram { margin: 2mm 0 1mm; break-inside: avoid; border: 1px solid #e3e6ea; }
+.diagram svg { display: block; width: 100%; height: auto; }
+.paths .warn { color: #b3261e; font-weight: bold; }

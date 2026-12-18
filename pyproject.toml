@@ -1,6 +1,6 @@
 [project]
 name = "osint-vetting-lab"
-version = "0.3.0"
+version = "0.4.0"
 description = "Pre-employment vetting workbench: consent-gated registry and sanctions screening, media monitoring, breach exposure, saved pages, graded findings and bilingual reports"
 readme = "README.md"
 license = "MIT"
@@ -35,6 +35,7 @@ dev = [
     "httpx2>=2.18.1",
     "hypothesis>=6.120",
     "import-linter>=2.1",
+    "lxml>=6.0",
     "mypy>=1.14",
     "pytest>=8.3",
     "ruff>=0.9",
@@ -81,7 +82,7 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["weasyprint", "weasyprint.*"]
+module = ["weasyprint", "weasyprint.*", "lxml", "lxml.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
@@ -127,7 +128,7 @@ layers = [
     "vetlab.wiring",
     "vetlab.settings",
     "vetlab.services",
-    "vetlab.db | vetlab.sources | vetlab.reporting | vetlab.blobs | vetlab.synthetic | vetlab.imaging",
+    "vetlab.db | vetlab.sources | vetlab.reporting | vetlab.blobs | vetlab.synthetic | vetlab.imaging | vetlab.exports",
     "vetlab.core",
     "vetlab.errors",
 ]
@@ -142,6 +143,7 @@ modules = [
     "vetlab.blobs",
     "vetlab.synthetic",
     "vetlab.imaging",
+    "vetlab.exports",
 ]
 
 [[tool.importlinter.contracts]]

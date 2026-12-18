@@ -14,14 +14,16 @@ companies, and pages worth keeping are saved as hashed screenshots by a browser 
 reach the internal network. Images the candidate submits or the analyst finds are read for
 what their files say about them: the camera, the editing software, the dates, the GPS
 position and its country, an embedded thumbnail that no longer matches the picture, and
-perceptual hashes that recognise a known forged template. Every record raised comes with
-the reasons it was raised; an
-analyst confirms or rejects each one in writing. Findings carry an Admiralty grade (A1 to
+perceptual hashes that recognise a known forged template. The people, companies and court
+cases a case turns up are drawn as a graph, with the shortest path from the candidate to
+everyone sanctioned, politically exposed or registered in a hostile state, and the graph
+goes on to Gephi or Maltego for further work. Every record raised comes with the reasons it
+was raised; an analyst confirms or rejects each one in writing. Findings carry an Admiralty grade (A1 to
 F6) and a likelihood and impact, the policy's risk matrix gives each a level, and the
 report comes out in Ukrainian and English with every claim tied to numbered, hashed
 evidence.
 
-Version 0.3.0. The roadmap at the end lists the parts still to come.
+Version 0.4.0. The roadmap at the end lists the parts still to come.
 
 ## Ground rules
 
@@ -42,6 +44,11 @@ Version 0.3.0. The roadmap at the end lists the parts still to come.
   images already public, as links the analyst opens by hand; the engine fetches the image
   from where it was found. Images the candidate submitted are never offered. Yandex is
   left out: Ukraine has sanctioned it since 2017 and blocks its sites.
+- **Connections come from records.** The graph links people and companies only through
+  register entries, court records and the candidate's own claims. A match the analyst
+  rejected leaves nothing in it, a link nobody has decided is drawn as such, and a listing
+  marks someone only once an analyst confirmed it. Registers publish no identifier for
+  people, so people are joined by name; two namesakes could merge, and the report says so.
 - **Sources' terms are kept.** Automated dark-web search through Ahmia was planned and
   dropped, because its terms forbid it. Breach exposure goes through Have I Been Pwned's
   API instead.
@@ -61,7 +68,8 @@ Version 0.3.0. The roadmap at the end lists the parts still to come.
 
 `make demo` imports the synthetic world, screens three fictional candidates, monitors
 fictional news sites, a forum, a news feed and two public channels for them, saves the
-pages worth keeping and analyses the images in each case. Sample reports from a run are in
+pages worth keeping, analyses the images in each case and writes each case's connections
+for Gephi and Maltego beside its reports. Sample reports and exports from a run are in
 [docs/samples](docs/samples).
 
 | Candidate | What the screening and monitoring find | Overall |
@@ -81,7 +89,7 @@ make install   # dependencies from uv.lock
 make browser   # the headless Chromium that page captures use
 make env       # .env with generated database passwords and a capture token
 make db        # PostgreSQL in Compose, then the migrations as the owner role
-make demo      # the three cases; reports in out/
+make demo      # the three cases; reports and connection exports in out/
 make check     # format, lint, import rules, strict types, tests, coverage
 ```
 
@@ -133,6 +141,9 @@ curl -s -H "Authorization: Bearer $KEY" -F file=@letter.jpg -F provenance=submit
 curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{"url": "https://news.example.org/media/photo.jpg", "depicts": "place", "note": "Photo in the article", "hit_id": "'$HIT'"}' \
   http://127.0.0.1:8000/v1/cases/$CASE/images/download
+curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:8000/v1/cases/$CASE/graph
+curl -s -o connections.gexf -H "Authorization: Bearer $KEY" \
+  "http://127.0.0.1:8000/v1/cases/$CASE/graph/export?format=gexf"
 curl -s -X POST -H "Authorization: Bearer $KEY" http://127.0.0.1:8000/v1/cases/$CASE/findings/draft
 curl -s -o report.pdf -H "Authorization: Bearer $KEY" \
   "http://127.0.0.1:8000/v1/cases/$CASE/report?language=uk&format=pdf"
@@ -156,6 +167,9 @@ curl -s -o report.pdf -H "Authorization: Bearer $KEY" \
 | `POST /v1/cases/{id}/images/download` | download an image found on a public page (rate-limited) |
 | `GET /v1/cases/{id}/images?status=` | the case's images, with facts, signals and reverse-search links |
 | `POST /v1/cases/{id}/images/{image}/decision` | relevant or not, with a reason |
+| `GET /v1/cases/{id}/graph` | the case's connections: people, companies, court cases, each link with its basis, status and evidence, and the paths to risks |
+| `GET /v1/cases/{id}/graph/paths?to=` | the shortest paths from the candidate to one node, firm ones first |
+| `GET /v1/cases/{id}/graph/export?format=gexf\|graphml\|maltego` | the connections as a file for Gephi, other graph tools or Maltego (rate-limited, audited) |
 | `POST /v1/cases/{id}/findings/draft` | draft graded findings from confirmed matches, discrepancies, relevant mentions and relevant images |
 | `GET/POST/PUT/DELETE /v1/cases/{id}/findings...` | review and edit findings |
 | `POST /v1/cases/{id}/approval` | a supervisor's sign-off; the case is read-only after it |
@@ -287,6 +301,47 @@ medium, high or critical, each with its suggested handling. The overall rating i
 highest level found. Copy `src/vetlab/policy.yaml`, change it and point
 `VETLAB_POLICY_FILE` at the copy; it is validated at startup.
 
+## Connections
+
+A case's graph is built from what the case already holds, and nothing is searched again:
+
+- the candidate's matches in the registers and court records, confirmed or still undecided;
+- the companies those matches name, expanded from the register records kept as evidence,
+  so their other founders, beneficial owners and heads appear with their shares;
+- the stated history, with each claimed employer and, from the evidence its check kept,
+  the company's officers or founders;
+- second-hop listings: a company the candidate is linked to, or its co-owner, on a
+  sanctions or PEP list;
+- relevant mentions, counted on the person or company they name.
+
+Each link has a basis (a register, a court record, the candidate's claim) and a status:
+confirmed, waiting for the analyst, unverified (a claim no register can check) or
+contradicted (a claim a register contradicts). A link is firm when it rests on a register or
+court record the analyst confirmed. Nodes are flagged for sanctions, PEP status, a hostile
+state (from the country the register records) and court cases. A path question asks for the
+shortest paths from the candidate to a node, up to four steps, firm ones first; the report
+and the API give the best path to every flagged node, with the evidence each step rests on.
+
+The report's Connections section draws the graph, the candidate in the middle and each ring
+one step further out, and lists the paths to risks.
+
+**Gephi.** `format=gexf` gives GEXF 1.3 with the report's layout and colours; open it with
+File, Open. Every node and edge carries its attributes (kind, identifier, country, flags,
+distance, basis, status, evidence) for filters and the Data Laboratory. The tests validate
+the file against the format's published RELAX NG schema.
+
+**Maltego.** `format=maltego` gives a ZIP of CSV tables, one per kind of link (person to
+company, company to company, person to court case), for the "Import a 3rd Party Table"
+wizard of Maltego Graph (Desktop); the README.txt inside walks through it. The first two
+columns are the two entities, headed by their Maltego type (`maltego.Person`,
+`maltego.Company`, and `maltego.Phrase` for court cases); the rest belong on the link. A
+cell that a spreadsheet would run as a formula starts with an apostrophe.
+
+**Other tools.** `format=graphml` gives GraphML for yEd, Cytoscape, NetworkX or Neo4j.
+
+An exported file leaves the system's access rules and retention behind, so each export is
+written to the audit log with its format and size.
+
 ## Evidence and the audit log
 
 Every source response, register record, screenshot, saved page and image a match, mention
@@ -302,11 +357,12 @@ the application's role has no such rights anyway.
 ```
 src/vetlab/
   core/        names, matching, grading, risk, claims, image signals, perceptual hashes,
-               country lookup: pure functions, no I/O
+               country lookup, the connections graph and its paths: pure functions, no I/O
   sources/     one adapter per source, plus the HTTP layer, the egress guard and downloaders
   imaging/     decoding image files within limits; the bundled country outlines
   db/          schema, migrations, imports and searches over the registers
-  reporting/   the report as data, its translations, HTML and PDF rendering
+  reporting/   the report as data, its translations, the connections diagram, HTML and PDF
+  exports/     the connections as GEXF, GraphML and CSV tables for Maltego
   synthetic/   the fictional world and media in each source's format, and a local server
   services/    the use cases: access rules, transactions, audit
   api/         HTTP routes over the services
@@ -331,9 +387,10 @@ model.
 3. **0.3** Images: EXIF, XMP and GPS with the country, embedded thumbnails checked against
    the picture, perceptual hashes against the case and a reference library, decoding in the
    capture service's container, reverse-search links for Google Lens, Bing and TinEye.
-   Yandex was dropped: Ukraine has sanctioned it. *This version.*
-4. **0.4** Link analysis: a graph of people, companies and roles, path questions, export to
-   Maltego and Gephi.
+   Yandex was dropped: Ukraine has sanctioned it.
+4. **0.4** Link analysis: a graph of people, companies, court cases and roles built from the
+   case's records, path questions, a diagram in the report, export to Gephi (GEXF), Maltego
+   (CSV tables) and GraphML. *This version.*
 5. **0.5** Search toolkit: operator queries for each engine, the Wayback Machine,
    certificate transparency, RDAP, username checks.
 6. **0.6** Research environment: an isolated VM whose traffic leaves only through WireGuard

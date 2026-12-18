@@ -192,6 +192,56 @@ class ImageItem:
 
 
 @dataclass(frozen=True)
+class DiagramNode:
+    key: str
+    kind: str  # person, organisation, court_case
+    label: str
+    candidate: bool
+    risks: list[str]  # sanctioned, pep, hostile_state, litigation
+    x: float  # in [-1, 1], the candidate in the middle
+    y: float
+
+
+@dataclass(frozen=True)
+class DiagramEdge:
+    source: str  # node keys
+    target: str
+    firm: bool  # a register or court record the analyst confirmed
+    relations: list[str]
+    share_percent: float | None
+
+
+@dataclass(frozen=True)
+class PathStep:
+    relations: list[str]
+    forward: bool  # the link runs towards the node this step reaches
+    firm: bool
+    evidence: list[str]  # E3, E5
+    label: str  # the node this step reaches
+    risks: list[str]
+
+
+@dataclass(frozen=True)
+class RiskPath:
+    steps: list[PathStep]
+    firm: bool
+
+    @property
+    def evidence(self) -> list[str]:
+        """Every step's evidence once, in the order of the evidence list."""
+        refs = {ref for step in self.steps for ref in step.evidence}
+        return sorted(refs, key=lambda ref: int(ref.removeprefix("E")))
+
+
+@dataclass(frozen=True)
+class Connections:
+    candidate: str
+    nodes: list[DiagramNode]
+    edges: list[DiagramEdge]
+    paths: list[RiskPath]
+
+
+@dataclass(frozen=True)
 class LevelInfo:
     id: str
     label: Label
@@ -234,3 +284,4 @@ class ReportData:
     emails: list[str] = field(default_factory=list)  # declared by the candidate
     profiles: list[str] = field(default_factory=list)
     images: list[ImageItem] = field(default_factory=list)
+    connections: Connections | None = None

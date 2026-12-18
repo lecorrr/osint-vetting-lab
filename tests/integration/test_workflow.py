@@ -8,8 +8,8 @@ from datetime import datetime
 import pytest
 from sqlalchemy import select
 
-from tests.integration.helpers import open_case
-from vetlab.db.tables import Check, Finding, Match, Screening
+from tests.integration.helpers import checks_of, decide, matches_of, open_case, screen
+from vetlab.db.tables import Finding, Screening
 from vetlab.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError
 from vetlab.services import cases, review, screening
 from vetlab.services.screening import ScreeningTools
@@ -18,47 +18,6 @@ from vetlab.synthetic.world import BOREI, World
 from vetlab.wiring import Wiring
 
 pytestmark = pytest.mark.usefixtures("imported")
-
-
-def screen(
-    wiring: Wiring,
-    tools: ScreeningTools,
-    actor: Actor,
-    case_id: uuid.UUID,
-    clock: Callable[[], datetime],
-) -> uuid.UUID:
-    with wiring.sessions.begin() as session:
-        return screening.run_screening(session, actor, case_id, tools, clock)
-
-
-def matches_of(wiring: Wiring, actor: Actor, case_id: uuid.UUID) -> list[Match]:
-    with wiring.sessions() as session:
-        return review.latest_matches(session, actor, case_id)
-
-
-def checks_of(wiring: Wiring, actor: Actor, case_id: uuid.UUID) -> list[Check]:
-    with wiring.sessions() as session:
-        return review.latest_checks(session, actor, case_id)
-
-
-def decide(
-    wiring: Wiring,
-    actor: Actor,
-    case_id: uuid.UUID,
-    match: Match,
-    confirm: bool,
-    clock: Callable[[], datetime],
-) -> None:
-    with wiring.sessions.begin() as session:
-        review.decide_match(
-            session,
-            actor,
-            case_id,
-            match.id,
-            confirm=confirm,
-            reason="Reviewed against the record and the candidate's file.",
-            now=clock(),
-        )
 
 
 def test_the_clean_candidate_has_only_a_ruled_out_namesake(
