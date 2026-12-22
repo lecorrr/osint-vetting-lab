@@ -1,6 +1,6 @@
 [project]
 name = "osint-vetting-lab"
-version = "0.5.0"
+version = "0.5.1"
 description = "Pre-employment vetting workbench: consent-gated registry and sanctions screening, media monitoring, breach exposure, saved pages, graded findings and bilingual reports"
 readme = "README.md"
 license = "MIT"

@@ -27,7 +27,7 @@ F6) and a likelihood and impact, the policy's risk matrix gives each a level, an
 report comes out in Ukrainian and English with every claim tied to numbered, hashed
 evidence.
 
-Version 0.5.0. The roadmap at the end lists the parts still to come.
+Version 0.5.1. The roadmap at the end lists the parts still to come.
 
 ## Ground rules
 

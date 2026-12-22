@@ -201,7 +201,7 @@ service; the evidence store on disk; reports and graph exports leaving the syste
 | A stored register record is not what it says | The graph reads register records back from the evidence store, hash-checked; one that does not parse as a register record stops the graph with an integrity error rather than leaving a company out. |
 | A forged capture result | The API and the capture service share a token; the service listens only on the internal browsing network. |
 | Abuse or overload | Screening, captures, image uploads and downloads are rate-limited per user; every request body has a ceiling, checked by its declared length before it is read and counted when it has none, so an upload cannot fill memory before its route checks it; response and download sizes are bounded; every outbound call has a timeout. |
-| A poisoned dependency or action | Installs only from `uv.lock`; CI actions pinned to commit hashes with a read-only token; `pip-audit` and gitleaks in CI. |
+| A poisoned dependency or action | Installs only from `uv.lock`; CI actions pinned to commit hashes with a read-only token; `pip-audit` and gitleaks in CI. An advisory the audit accepts is listed in the CI step with its reason and an expiry date after which the step fails, and its reason has a test (`tests/unit/test_dependencies.py`). |
 
 **Accepted risks.** The rate limiter is per process. Evidence files written in a transaction
 that later rolls back stay on disk unreferenced (harmless, content-addressed). Evidence at

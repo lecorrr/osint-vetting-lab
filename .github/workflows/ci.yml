@@ -58,11 +58,24 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
       - name: Audit the runtime dependencies
+        env:
+          # Advisories accepted for now, each with its reason; the step fails once the date
+          # passes, so an exception cannot outlive its review.
+          # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): an integer overflow in Pillow's ImageMath
+          # divide and modulo, fixed upstream for Pillow 13.1.0, which is not released yet.
+          # Only ImageMath reaches that code and nothing here loads it; the premise is tested
+          # in tests/unit/test_dependencies.py. Upgrade Pillow and drop this once 13.1.0 is out.
+          ACCEPTED: CVE-2026-137940
+          ACCEPTED_UNTIL: "2027-02-01"
         run: |
+          if [[ "$(date -u +%F)" > "$ACCEPTED_UNTIL" ]]; then
+            echo "::error::the audit's exceptions ($ACCEPTED) expired on $ACCEPTED_UNTIL: review them"
+            exit 1
+          fi
           uv export --locked --no-default-groups --no-emit-project --format requirements-txt \
             --output-file "$RUNNER_TEMP/requirements.txt"
           uvx --from pip-audit==2.10.1 pip-audit --disable-pip --progress-spinner off \
-            --requirement "$RUNNER_TEMP/requirements.txt"
+            --requirement "$RUNNER_TEMP/requirements.txt" --ignore-vuln "$ACCEPTED"
 
   docker:
     runs-on: ubuntu-24.04

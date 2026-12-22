@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 (2026-12-22)
+
+- The dependency audit in CI accepts CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) until
+  2027-02-01: an integer overflow in Pillow's ImageMath divide and modulo, fixed upstream
+  for Pillow 13.1.0, which is not released yet. Nothing in the program or its dependencies
+  loads ImageMath, and a new test imports every module and checks that. The audit step
+  fails once the date passes, so the exception is reviewed rather than forgotten.
+
 ## 0.5.0 (2026-12-22)
 
 Search toolkit.
