@@ -14,7 +14,7 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from vetlab.core.claims import CHECK_CATEGORY, CheckCode
+from vetlab.core.claims import CHECK_CATEGORY, WEBSITE_CODES, CheckCode
 from vetlab.core.grading import Credibility, Grade, suggest_credibility
 from vetlab.core.images import WARNINGS, SignalCode
 from vetlab.core.model import Band
@@ -274,7 +274,9 @@ class _Drafter:
         elif match.source == "hibp":
             draft, category = drafting.breach_exposure(match.record), "security_hygiene"
         else:
-            return 0  # register roles become findings through the checks that use them
+            # Register roles become findings through the checks that use them; an account
+            # on a platform is the candidate's or not, and adverse in neither case.
+            return 0
         evidence = [match.evidence_id]
         if match.parent_id is not None:
             evidence.append(self.session.get_one(Match, match.parent_id).evidence_id)
@@ -296,6 +298,10 @@ class _Drafter:
             return 0
         if linked is not None:
             source, band = linked.source, Band(linked.band)
+        elif check.code in WEBSITE_CODES:
+            # The registry is reliable about the domain; the domain says less about the
+            # employer, which may have re-registered it or used another one before.
+            source, band = str(check.details.get("source", "")), Band.POSSIBLE
         else:
             source, band = _CLAIM_SOURCES.get(claim.country if claim else "", ""), Band.STRONG
         sources = self.policy.sources

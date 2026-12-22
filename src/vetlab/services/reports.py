@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from vetlab.blobs import BlobStore
+from vetlab.core.accounts import PLATFORMS
 from vetlab.core.graph import CANDIDATE, Graph, Step, radial_layout
 from vetlab.core.images import (
     WARNINGS,
@@ -24,6 +25,7 @@ from vetlab.core.images import (
     reverse_search_withheld,
 )
 from vetlab.core.risk import Label, Level, Policy, RatedFinding, summarize
+from vetlab.core.search import ENGINES
 from vetlab.db.tables import (
     Capture,
     Check,
@@ -32,9 +34,11 @@ from vetlab.db.tables import (
     Evidence,
     Finding,
     Hit,
+    Identifier,
     Image,
     Match,
     MonitorRun,
+    Screening,
     Subject,
     User,
     Watch,
@@ -45,8 +49,10 @@ from vetlab.reporting.render import render_html, render_pdf
 from vetlab.services import audit
 from vetlab.services.cases import latest_screening, visible_case
 from vetlab.services.graph import case_graph
+from vetlab.services.presence import ACCOUNT_SOURCES, RDAP, website_views
 from vetlab.services.review import finding_evidence
 from vetlab.services.screening import SCREENING_SOURCES
+from vetlab.services.searches import WEB_SEARCH, log_for, plan_for
 from vetlab.services.users import Actor
 
 
@@ -163,6 +169,17 @@ def build_report(
         _capture(c, users, numbering, _preview(blobs, shots.get(c.screenshot_id))) for c in captures
     ]
     image_items = _images(session, case.id, users, numbering, blobs)
+    identifiers = list(
+        session.scalars(
+            select(Identifier)
+            .where(Identifier.case_id == case.id)
+            .order_by(Identifier.kind, Identifier.origin, Identifier.added_at, Identifier.value)
+        )
+    )
+    websites = _websites(session, case.id, screening, numbering)
+    accounts = _accounts(policy, identifiers, screening, numbering)
+    covered = consent is not None and WEB_SEARCH in consent.scopes
+    searches = _searches(session, policy, case.id, users, covered=covered)
     connections = _connections(case_graph(session, actor, case.id, policy, blobs).graph, numbering)
     consent_document = numbering.ref(consent.document_id) if consent else None
     evidence = _evidence(session, numbering)
@@ -214,7 +231,135 @@ def build_report(
         captures=capture_items,
         images=image_items,
         connections=connections,
+        usernames=[i.value for i in identifiers if i.kind == "username" and i.origin == "declared"],
+        websites=websites,
+        accounts=accounts,
+        searches=searches,
     )
+
+
+def _websites(
+    session: Session, case_id: uuid.UUID, screening: Screening | None, numbering: _Numbering
+) -> list[model.WebsiteItem]:
+    if screening is None:
+        return []
+    registry_ran = screening.sources.get(RDAP, {}).get("status") == "ok"
+    items = []
+    for view in website_views(session, case_id, screening.id):
+        record = view.record
+        registration, certificates, archive = (
+            record.registration,
+            record.certificates,
+            record.archive,
+        )
+        if registration is None:
+            registry = "no_service" if registry_ran else "not_consulted"
+        else:
+            registry = "found" if registration.get("found") else "not_registered"
+        items.append(
+            model.WebsiteItem(
+                domain=view.domain,
+                origin=view.origin,
+                note=view.note,
+                organisations=list(view.organisations),
+                registry=registry,
+                registered_on=_value(registration, "registered_on"),
+                registrar=_value(registration, "registrar"),
+                certificates=int(certificates["count"]) if certificates else None,
+                certificates_first=_value(certificates, "first_issued_on"),
+                certificates_last=_value(certificates, "last_issued_on"),
+                issuers=[str(i) for i in (certificates or {}).get("issuers", [])],
+                archive_months=int(archive["months"]) if archive else None,
+                archive_first=_value(archive, "first_on"),
+                archive_last=_value(archive, "last_on"),
+                links=[(link.kind, link.url) for link in view.archive_links],
+                evidence=[
+                    ref
+                    for evidence_id in (
+                        record.registration_evidence_id,
+                        record.certificates_evidence_id,
+                        record.archive_evidence_id,
+                    )
+                    if (ref := numbering.ref(evidence_id))
+                ],
+            )
+        )
+    return items
+
+
+def _value(record: Mapping[str, Any] | None, key: str) -> str | None:
+    value = (record or {}).get(key)
+    return str(value) if value not in (None, "") else None
+
+
+def _accounts(
+    policy: Policy,
+    identifiers: Sequence[Identifier],
+    screening: Screening | None,
+    numbering: _Numbering,
+) -> list[model.UsernameLine]:
+    """Each username on each platform: found, not found, a name the platform does not
+    allow, or not checked (outside the consent, or the platform failed)."""
+    outcomes = screening.sources if screening else {}
+    lines = []
+    for identifier in (i for i in identifiers if i.kind == "username"):
+        results: list[tuple[Label, str, str | None]] = []
+        for source in ACCOUNT_SOURCES:
+            lookups = outcomes.get(source, {}).get("lookups", [])
+            found = next((x for x in lookups if x.get("username") == identifier.value), None)
+            evidence = found.get("evidence_id") if found else None
+            results.append(
+                (
+                    policy.source(source).label,
+                    str(found["result"]) if found else "not_checked",
+                    numbering.ref(uuid.UUID(evidence)) if evidence else None,
+                )
+            )
+        lines.append(model.UsernameLine(identifier.value, identifier.origin, results))
+    return lines
+
+
+def _searches(
+    session: Session,
+    policy: Policy,
+    case_id: uuid.UUID,
+    users: Mapping[uuid.UUID, str],
+    *,
+    covered: bool,
+) -> model.Searches | None:
+    """The searches logged, and how much of the plan was not: a report says what was not
+    looked at as well as what was."""
+    entries = log_for(session, case_id)
+    if not entries and not covered:
+        return None
+    plan = plan_for(session, case_id, policy)
+    return model.Searches(
+        entries=[
+            model.SearchItem(
+                run_at=entry.run_at,
+                run_by=users.get(entry.run_by, "?"),
+                kind=entry.kind,
+                target=_target_label(entry.kind, entry.target),
+                query=entry.query,
+                planned=entry.plan_key is not None,
+                outcome=entry.outcome,
+                note=entry.note,
+            )
+            for entry in entries
+        ],
+        planned_queries=len(plan.query_keys),
+        unlogged_queries=plan.unlogged_queries,
+        planned_profiles=len(plan.profiles),
+        unlogged_profiles=plan.unlogged_profiles,
+    )
+
+
+def _target_label(kind: str, target: str) -> str:
+    if kind == "search":
+        engine = ENGINES.get(target)
+        return engine.label if engine else target
+    platform = PLATFORMS.get(target)
+    return platform.label if platform else target
 
 
 def _connections(graph: Graph, numbering: _Numbering) -> model.Connections:
@@ -311,6 +456,7 @@ def _claim(claim: Claim, checks: list[Check], numbering: _Numbering) -> model.Cl
         start=claim.start_date,
         end=claim.end_date,
         checks=[_check(check, numbering) for check in checks],
+        website=claim.website,
     )
 
 
@@ -355,6 +501,9 @@ def _match(
 
 
 def _match_title(record: Mapping[str, Any]) -> str:
+    if record.get("profile_url"):  # an account on a platform
+        name = record.get("display_name")
+        return f"{record.get('username')} ({name})" if name else str(record.get("username"))
     return str(record.get("name") or record.get("case_name") or record.get("email") or "?")
 
 
@@ -409,6 +558,10 @@ def _facts(record: Mapping[str, Any]) -> list[tuple[str, str]]:
     add("date_filed", record.get("date_filed"))
     add("docket", record.get("docket_number"))
     add("url", record.get("url"))
+    add("profile", record.get("profile_url"))
+    add("account_created", record.get("created_on"))
+    if record.get("looked_up_as") not in (None, record.get("username")):
+        add("looked_up_as", record.get("looked_up_as"))
     return facts
 
 

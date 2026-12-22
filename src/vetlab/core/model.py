@@ -49,6 +49,10 @@ class ReasonCode(StrEnum):
     ORG_NAME_IN_TEXT = "org_name_in_text"
     FOUND_BY_SOURCE_SEARCH = "found_by_source_search"
     EMAIL_IN_BREACH = "email_in_breach"
+    PROFILE_DECLARED = "profile_declared"
+    USERNAME_DECLARED = "username_declared"
+    USERNAME_FOUND = "username_found"
+    ACCOUNT_HAS_NO_NAME = "account_has_no_name"
 
 
 @dataclass(frozen=True)

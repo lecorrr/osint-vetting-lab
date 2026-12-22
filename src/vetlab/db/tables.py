@@ -204,6 +204,7 @@ class Claim(Base):
     position_title: Mapped[str | None]
     start_date: Mapped[date]
     end_date: Mapped[date | None]
+    website: Mapped[str | None]
 
 
 class Screening(Base):
@@ -472,3 +473,61 @@ class ReferenceImage(Base):
     difference_hash: Mapped[str]
     perceptual_hash: Mapped[str]
     added_at: Mapped[datetime]
+
+
+class Identifier(Base):
+    """A username or website the vetting looks at, declared or found."""
+
+    __tablename__ = "identifiers"
+    __table_args__ = (
+        UniqueConstraint("case_id", "kind", "value"),
+        Index("identifiers_case", "case_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"))
+    kind: Mapped[str]
+    value: Mapped[str]
+    origin: Mapped[str]
+    note: Mapped[str | None]
+    added_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    added_at: Mapped[datetime]
+
+
+class WebsiteRecord(Base):
+    """What records said about a website at one screening; a null column was not read."""
+
+    __tablename__ = "website_records"
+    __table_args__ = (
+        UniqueConstraint("screening_id", "identifier_id"),
+        Index("website_records_screening", "screening_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"))
+    screening_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("screenings.id", ondelete="CASCADE"))
+    identifier_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("identifiers.id", ondelete="CASCADE")
+    )
+    domain: Mapped[str]
+    registration: Mapped[dict[str, Any] | None]
+    registration_evidence_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("evidence.id"))
+    certificates: Mapped[dict[str, Any] | None]
+    certificates_evidence_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("evidence.id"))
+    archive: Mapped[dict[str, Any] | None]
+    archive_evidence_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("evidence.id"))
+
+
+class SearchLogEntry(Base):
+    """A search the analyst ran by hand, and what came of it."""
+
+    __tablename__ = "search_log"
+    __table_args__ = (Index("search_log_case", "case_id", "run_at"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"))
+    kind: Mapped[str]
+    target: Mapped[str]
+    query: Mapped[str]
+    plan_key: Mapped[str | None]
+    outcome: Mapped[str]
+    note: Mapped[str | None]
+    run_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    run_at: Mapped[datetime]

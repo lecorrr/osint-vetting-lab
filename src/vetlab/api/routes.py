@@ -19,6 +19,7 @@ from vetlab.db.tables import (
     Consent,
     Evidence,
     Finding,
+    Identifier,
     Match,
     Screening,
     Subject,
@@ -68,6 +69,7 @@ def create_case(
                 claim.position_title,
                 claim.start,
                 claim.end,
+                claim.website,
             )
             for claim in body.claims
         ),
@@ -140,8 +142,25 @@ def _case_out(session: Session, case: Case) -> schemas.CaseOut:
                 position_title=c.position_title,
                 start=c.start_date,
                 end=c.end_date,
+                website=c.website,
             )
             for c in claims
+        ],
+        identifiers=[
+            schemas.IdentifierOut(
+                id=i.id,
+                kind=i.kind,
+                value=i.value,
+                origin=i.origin,
+                note=i.note,
+                added_by=i.added_by,
+                added_at=i.added_at,
+            )
+            for i in session.scalars(
+                select(Identifier)
+                .where(Identifier.case_id == case.id)
+                .order_by(Identifier.kind, Identifier.origin, Identifier.value)
+            )
         ],
         consent=schemas.ConsentOut(
             given_on=consent.given_on,

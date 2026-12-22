@@ -19,8 +19,17 @@ def grid(width: int, height: int, value: int = 0) -> list[list[int]]:
 
 
 def pixels(width: int, height: int, high: int = 255) -> st.SearchStrategy[list[list[int]]]:
-    row = st.lists(st.integers(0, high), min_size=width, max_size=width)
-    return st.lists(row, min_size=height, max_size=height)
+    """A gray image drawn as one byte string. Drawing a thousand integers one by one was
+    slow enough under coverage on a two-core machine to fail Hypothesis's health check."""
+    size = width * height
+
+    def image(data: bytes) -> list[list[int]]:
+        return [
+            [byte * high // 255 for byte in data[row * width : (row + 1) * width]]
+            for row in range(height)
+        ]
+
+    return st.binary(min_size=size, max_size=size).map(image)
 
 
 def shifted(image: list[list[int]], by: int) -> list[list[int]]:

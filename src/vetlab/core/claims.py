@@ -49,6 +49,11 @@ class CheckCode(StrEnum):
     HOSTILE_STATE_LINK = "hostile_state_link"
     REGISTER_NOT_CONSULTED = "register_not_consulted"
     REGISTRATION_NUMBER_MISSING = "registration_number_missing"
+    WEBSITE_NOT_REGISTERED = "website_not_registered"
+    WEBSITE_REGISTERED_AFTER_START = "website_registered_after_start"
+    WEBSITE_ACTIVE_IN_PERIOD = "website_active_in_period"
+    WEBSITE_NO_ACTIVITY_IN_PERIOD = "website_no_activity_in_period"
+    WEBSITE_RECORDS_UNAVAILABLE = "website_records_unavailable"
 
 
 class Severity(StrEnum):
@@ -66,7 +71,20 @@ CHECK_CATEGORY: Mapping[CheckCode, str] = {
     CheckCode.ROLE_PERIOD_DIFFERS: "identity",
     CheckCode.UNDISCLOSED_AFFILIATION: "undisclosed_interest",
     CheckCode.HOSTILE_STATE_LINK: "hostile_state",
+    CheckCode.WEBSITE_NOT_REGISTERED: "identity",
+    CheckCode.WEBSITE_REGISTERED_AFTER_START: "identity",
 }
+# What a website says about a claim is circumstantial: it never contradicts the claim the
+# way a register does, so the connections graph does not mark the claim contradicted.
+WEBSITE_CODES = frozenset(
+    {
+        CheckCode.WEBSITE_NOT_REGISTERED,
+        CheckCode.WEBSITE_REGISTERED_AFTER_START,
+        CheckCode.WEBSITE_ACTIVE_IN_PERIOD,
+        CheckCode.WEBSITE_NO_ACTIVITY_IN_PERIOD,
+        CheckCode.WEBSITE_RECORDS_UNAVAILABLE,
+    }
+)
 
 
 @dataclass(frozen=True)

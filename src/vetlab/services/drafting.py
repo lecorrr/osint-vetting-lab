@@ -412,6 +412,34 @@ def _hostile(values: Mapping[str, str], _: str, __: bool) -> Draft:
     )
 
 
+def _website_unknown(values: Mapping[str, str], organisation: str, _: bool) -> Draft:
+    website = values.get("website", "")
+    return Draft(
+        "Вебсайт роботодавця не зареєстровано",
+        "Employer's website is not registered",
+        f"Особа, що перевіряється, вказує {website} як вебсайт {organisation}, але реєстр "
+        "доменів не має запису про цей домен.",
+        f"The person being vetted gives {website} as the website of {organisation}, but the "
+        "domain registry holds no record of it.",
+    )
+
+
+def _website_late(values: Mapping[str, str], organisation: str, _: bool) -> Draft:
+    website = values.get("website", "")
+    return Draft(
+        "Вебсайт зареєстровано після початку роботи",
+        "Website registered after the stated start",
+        f"Особа, що перевіряється, зазначає початок роботи в {organisation} з "
+        f"{values.get('claimed_start')}, але домен {website}, указаний як вебсайт організації, "
+        f"зареєстровано {values.get('registered_on')}. Домен міг бути зареєстрований повторно, "
+        "або організація раніше мала інший сайт.",
+        f"The person being vetted states they started at {organisation} on "
+        f"{values.get('claimed_start')}, but {website}, given as its website, was registered on "
+        f"{values.get('registered_on')}. The domain may have been registered again, or the "
+        "organisation may have used another site before.",
+    )
+
+
 _DISCREPANCIES = {
     "started_before_registration": _started_early,
     "role_not_on_register": _role_missing,
@@ -420,6 +448,8 @@ _DISCREPANCIES = {
     "role_period_differs": _period,
     "undisclosed_affiliation": _undisclosed,
     "hostile_state_link": _hostile,
+    "website_not_registered": _website_unknown,
+    "website_registered_after_start": _website_late,
 }
 
 

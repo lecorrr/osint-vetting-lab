@@ -15,9 +15,21 @@ from vetlab.imaging.inspect import LocalInspector
 from vetlab.services.captures import CaptureTools
 from vetlab.services.images import ImageTools
 from vetlab.services.monitoring import MonitorTools
+from vetlab.services.presence import PresenceTools
 from vetlab.services.screening import ScreeningTools
 from vetlab.settings import Settings
-from vetlab.sources import companies_house, courtlistener, feeds, gdelt, hibp, telegram, wayback
+from vetlab.sources import (
+    accounts,
+    companies_house,
+    courtlistener,
+    crtsh,
+    feeds,
+    gdelt,
+    hibp,
+    rdap,
+    telegram,
+    wayback,
+)
 from vetlab.sources.capture import BrowserCapturer, Capturer
 from vetlab.sources.capture_client import RemoteCapturer
 from vetlab.sources.http import HttpSource
@@ -74,12 +86,14 @@ def wired(settings: Settings) -> Iterator[Wiring]:
         stack.callback(engine.dispose)
         clients = _Clients(stack, settings)
         blobs = BlobStore(settings.evidence_dir)
+        archive = _wayback(clients)
         tools = ScreeningTools(
             blobs,
             settings.policy,
             _companies_house(clients),
             _courtlistener(clients),
             _hibp(clients),
+            _presence(clients, archive),
         )
         monitor = MonitorTools(
             blobs,
@@ -93,9 +107,7 @@ def wired(settings: Settings) -> Iterator[Wiring]:
             ),
         )
         service = _capture_service(stack, settings)
-        captures = CaptureTools(
-            blobs, settings.policy, _capturer(service, settings), _wayback(clients)
-        )
+        captures = CaptureTools(blobs, settings.policy, _capturer(service, settings), archive)
         inspector, downloader = _imaging(service, settings)
         images = ImageTools(blobs, settings.policy, inspector, downloader, country_index())
         yield Wiring(
@@ -143,6 +155,37 @@ def _hibp(clients: _Clients) -> hibp.Hibp | None:
             clients.settings.hibp_url,
             headers={"hibp-api-key": key.get_secret_value()},
         )
+    )
+
+
+def _presence(clients: _Clients, archive: wayback.Wayback | None) -> PresenceTools:
+    """Registries, certificate logs, the archive's index and the platforms' interfaces.
+    None needs a key; a GitHub token only raises the hourly limit."""
+    settings = clients.settings
+    github = {"Accept": "application/vnd.github+json"}
+    if settings.github_token is not None:
+        github["Authorization"] = f"Bearer {settings.github_token.get_secret_value()}"
+    platforms: list[tuple[type[accounts.PlatformSource], str, dict[str, str]]] = [
+        (accounts.GitHub, settings.github_url, github),
+        (accounts.GitLab, settings.gitlab_url, {}),
+        (accounts.Codeberg, settings.codeberg_url, {}),
+        (accounts.Bluesky, settings.bluesky_url, {}),
+        (accounts.Mastodon, settings.mastodon_url, {}),
+        (accounts.HackerNews, settings.hackernews_url, {}),
+    ]
+    return PresenceTools(
+        rdap=rdap.Rdap(
+            clients.source(rdap.SOURCE, rdap.MIN_INTERVAL_S),
+            bootstrap_url=settings.rdap_bootstrap_url,
+        ),
+        crtsh=crtsh.CrtSh(clients.source(crtsh.SOURCE, crtsh.MIN_INTERVAL_S, settings.crtsh_url)),
+        wayback=archive,
+        accounts={
+            kind.platform: kind(
+                clients.source(kind.platform, accounts.MIN_INTERVAL_S, url, headers=headers)
+            )
+            for kind, url, headers in platforms
+        },
     )
 
 

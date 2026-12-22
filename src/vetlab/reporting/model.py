@@ -59,6 +59,7 @@ class ClaimItem:
     start: date
     end: date | None
     checks: list[CheckItem]
+    website: str | None = None
 
 
 @dataclass(frozen=True)
@@ -242,6 +243,54 @@ class Connections:
 
 
 @dataclass(frozen=True)
+class WebsiteItem:
+    domain: str
+    origin: str  # declared, found
+    note: str | None
+    organisations: list[str]  # stated employers whose website it is
+    registry: str  # found, not_registered, no_service, not_consulted
+    registered_on: str | None
+    registrar: str | None
+    certificates: int | None  # None: the logs were not consulted
+    certificates_first: str | None
+    certificates_last: str | None
+    issuers: list[str]
+    archive_months: int | None  # None: the archive was not consulted
+    archive_first: str | None
+    archive_last: str | None
+    links: list[tuple[str, str]]  # (first, last or calendar; address)
+    evidence: list[str]
+
+
+@dataclass(frozen=True)
+class UsernameLine:
+    username: str
+    origin: str  # declared, found
+    results: list[tuple[Label, str, str | None]]  # (platform, result, evidence ref)
+
+
+@dataclass(frozen=True)
+class SearchItem:
+    run_at: datetime
+    run_by: str
+    kind: str  # search, profile
+    target: str  # the engine's or platform's name
+    query: str
+    planned: bool
+    outcome: str  # nothing_relevant, relevant
+    note: str | None
+
+
+@dataclass(frozen=True)
+class Searches:
+    entries: list[SearchItem]
+    planned_queries: int
+    unlogged_queries: int
+    planned_profiles: int
+    unlogged_profiles: int
+
+
+@dataclass(frozen=True)
 class LevelInfo:
     id: str
     label: Label
@@ -285,3 +334,7 @@ class ReportData:
     profiles: list[str] = field(default_factory=list)
     images: list[ImageItem] = field(default_factory=list)
     connections: Connections | None = None
+    usernames: list[str] = field(default_factory=list)  # declared by the candidate
+    websites: list[WebsiteItem] = field(default_factory=list)
+    accounts: list[UsernameLine] = field(default_factory=list)
+    searches: Searches | None = None

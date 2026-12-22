@@ -130,6 +130,66 @@ TEXT: dict[str, tuple[str, str]] = {
     "page": ("Сторінка", "Page"),
     "emails": ("Адреси електронної пошти (вказані кандидатом)", "Email addresses (declared)"),
     "profiles": ("Публічні профілі (вказані кандидатом)", "Public profiles (declared)"),
+    "usernames": ("Імена користувачів (вказані кандидатом)", "Usernames (declared)"),
+    "website": ("Вебсайт", "Website"),
+    "websites": ("Вебсайти", "Websites"),
+    "websites_note": (
+        "Записи реєстру доменів (RDAP), журналів прозорості сертифікатів (crt.sh) та архіву "
+        "інтернету (Wayback Machine). Жоден не повний: домен могли зареєструвати повторно, "
+        "сертифікати рідко журналювали до 2018 року, а архів зберігає те, що встиг знайти. "
+        "Тож записи можуть підтвердити, що сайт працював, але відсутність знімка чи "
+        "сертифіката нічого не доводить.",
+        "Records of the domain registry (RDAP), the certificate transparency logs (crt.sh) "
+        "and the Internet Archive (Wayback Machine). None is complete: a domain can be "
+        "registered again, certificates were rarely logged before 2018, and the archive keeps "
+        "what it happened to find. So the records can confirm that a site was in use, but a "
+        "missing capture or certificate proves nothing.",
+    ),
+    "website_of": ("сайт організації", "website of"),
+    "registry": ("Реєстр доменів", "Domain registry"),
+    "registered": ("зареєстровано", "registered"),
+    "registrar": ("реєстратор", "registrar"),
+    "certificates": ("Сертифікати", "Certificates"),
+    "certificates_count": ("{count}, з {first} по {last}", "{count}, from {first} to {last}"),
+    "issuers": ("видавці", "issuers"),
+    "internet_archive": ("Архів інтернету", "Internet Archive"),
+    "archive_months": (
+        "знімки за {months} міс., з {first} по {last}",
+        "captures in {months} months, from {first} to {last}",
+    ),
+    "accounts": ("Імена користувачів на платформах", "Usernames on platforms"),
+    "accounts_note": (
+        "Кожну платформу запитано через її офіційний інтерфейс. Обліковий запис під тим самим "
+        "іменем не обов'язково належить кандидатові: рішення аналітика наведено серед збігів. "
+        "Платформи без такого інтерфейсу перевіряються вручну (див. пошук вручну).",
+        "Each platform was asked through its official interface. An account under the same "
+        "name is not necessarily the candidate's: the analyst's decisions are among the "
+        "matches. Platforms without such an interface are checked by hand (see the searches).",
+    ),
+    "username": ("Ім'я користувача", "Username"),
+    "searches": ("Пошук вручну", "Searches run by hand"),
+    "searches_note": (
+        "Програма не надсилає запитів пошуковим системам: їхні умови забороняють "
+        "автоматизовані запити, а результати однаково читає аналітик. Програма складає "
+        "запити в синтаксисі кожної системи, аналітик виконує їх і записує результат. У запити "
+        "не потрапляють дата народження, адреси електронної пошти чи номери документів.",
+        "The program sends no queries to search engines: their terms forbid automated "
+        "queries, and the analyst reads the results anyway. The program writes the queries in "
+        "each engine's syntax; the analyst runs them and records what came of them. Dates of "
+        "birth, email addresses and document numbers are never put into a query.",
+    ),
+    "search_when": ("Коли", "When"),
+    "search_where": ("Де", "Where"),
+    "search_query": ("Запит або адреса", "Query or address"),
+    "search_outcome": ("Результат", "Outcome"),
+    "search_unplanned": ("поза планом", "not from the plan"),
+    "search_unlogged": (
+        "З плану не записано виконання {queries} з {planned} запитів і {profiles} з "
+        "{planned_profiles} адрес профілів.",
+        "Of the plan, {queries} of {planned} queries and {profiles} of {planned_profiles} "
+        "profile addresses have no record of being run.",
+    ),
+    "no_searches": ("Пошук вручну не записано.", "No searches were recorded."),
     "monitoring": ("Моніторинг медіа", "Media monitoring"),
     "monitoring_note": (
         "Новини, форуми та публічні канали переглядалися за розкладом на згадки особи та "
@@ -349,6 +409,8 @@ SKIP_REASONS = {
     "not_imported": ("дані не імпортовано", "no data imported"),
     "not_configured": ("не налаштовано на цьому сервері", "not configured on this server"),
     "no_emails": ("кандидат не вказав адрес", "no addresses were declared"),
+    "no_websites": ("у справі немає вебсайтів", "no websites in the case"),
+    "no_usernames": ("у справі немає імен користувачів", "no usernames in the case"),
     "source_error": ("джерело не відповіло належним чином", "the source did not answer properly"),
     "not_run": ("перевірку не запускали", "no screening was run"),
 }
@@ -400,6 +462,42 @@ FACTS = {
     "url": ("Посилання", "Link"),
     "register_status": ("Стан у реєстрі", "Register status"),
     "breaches": ("Витоки", "Breaches"),
+    "platform": ("Платформа", "Platform"),
+    "profile": ("Профіль", "Profile"),
+    "account_created": ("Створено", "Created"),
+    "looked_up_as": ("Шукали за іменем", "Looked up as"),
+}
+
+ORIGINS = {
+    "declared": ("указав кандидат", "given by the candidate"),
+    "found": ("знайшов аналітик", "found by the analyst"),
+}
+
+REGISTRY_STATES = {
+    "not_registered": ("запису немає", "no record"),
+    "no_service": (
+        "реєстр цієї доменної зони не надає RDAP",
+        "this domain's registry offers no RDAP",
+    ),
+    "not_consulted": ("не перевірявся", "not consulted"),
+}
+
+LOOKUPS = {
+    "found": ("знайдено", "found"),
+    "not_found": ("немає", "none"),
+    "not_applicable": ("ім'я не допускається", "name not allowed there"),
+    "not_checked": ("не перевірялось", "not checked"),
+}
+
+ARCHIVE_LINKS = {
+    "first": ("перший знімок", "first capture"),
+    "last": ("останній знімок", "last capture"),
+    "calendar": ("усі знімки", "all captures"),
+}
+
+SEARCH_OUTCOMES = {
+    "nothing_relevant": ("нічого суттєвого", "nothing relevant"),
+    "relevant": ("суттєве", "relevant"),
 }
 
 REGISTER_STATUS = {
@@ -425,6 +523,13 @@ EVIDENCE = {
     "Case-name search": ("Пошук за назвою справи", "Case-name search"),
     "Signed consent form": ("Підписана форма згоди", "Signed consent form"),
     "Breach search": ("Пошук у витоках даних", "Breach search"),
+    "Domain registry record": ("Запис реєстру доменів", "Domain registry record"),
+    "Certificate transparency search": (
+        "Пошук у журналах прозорості сертифікатів",
+        "Certificate transparency search",
+    ),
+    "Archive capture index": ("Покажчик знімків архіву інтернету", "Archive capture index"),
+    "Account lookup": ("Пошук облікового запису на платформі", "Account lookup on a platform"),
     "News article list": ("Перелік статей у новинах", "News article list"),
     "Feed": ("Стрічка новин або форуму", "News or forum feed"),
     "Channel search": ("Пошук у публічному каналі", "Public channel search"),
@@ -502,6 +607,19 @@ REASONS = {
         "адреса {email} є у витоках: {breaches}",
         "{email} is in {breaches} breaches",
     ),
+    "profile_declared": (
+        "кандидат сам указав цей профіль ({url})",
+        "the candidate declared this profile ({url})",
+    ),
+    "username_declared": (
+        "кандидат указав ім'я користувача {username}",
+        "the candidate declared the username {username}",
+    ),
+    "username_found": (
+        "ім'я користувача {username} знайшов аналітик",
+        "the analyst found the username {username}",
+    ),
+    "account_has_no_name": ("в обліковому записі не вказано імені", "the account shows no name"),
 }
 
 OUTCOMES = {
@@ -556,6 +674,28 @@ CHECKS = {
     "hostile_state_link": (
         "співвласник {organisation}: {co_owner}; країна реєстрації: {country}",
         "co-owner of {organisation}: {co_owner}; registered in {country}",
+    ),
+    "website_not_registered": (
+        "реєстр доменів не має запису про {website}",
+        "the domain registry has no record of {website}",
+    ),
+    "website_registered_after_start": (
+        "домен {website} зареєстровано {registered_on}, пізніше заявленого початку {claimed_start}",
+        "{website} was registered on {registered_on}, after the stated start {claimed_start}",
+    ),
+    "website_active_in_period": (
+        "сайт {website} працював у заявлений період: уперше помічено {first_seen}, "
+        "востаннє {last_seen}",
+        "{website} was in use during the stated period: first seen {first_seen}, "
+        "last seen {last_seen}",
+    ),
+    "website_no_activity_in_period": (
+        "записи не показують роботи сайту {website} у заявлений період",
+        "the records do not show {website} in use during the stated period",
+    ),
+    "website_records_unavailable": (
+        "записи про сайт {website} не вдалося отримати",
+        "no records about {website} could be consulted",
     ),
 }
 

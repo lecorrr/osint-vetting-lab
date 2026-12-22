@@ -1,8 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <gexf xmlns="http://gexf.net/1.3" xmlns:viz="http://gexf.net/1.3/viz" version="1.3">
-  <meta lastmodifieddate="2026-12-18">
-    <creator>osint-vetting-lab 0.4.0</creator>
-    <description>Connections in vetting case VET-2026-D322EC, from the screening of 2026-12-18</description>
+  <meta lastmodifieddate="2026-12-22">
+    <creator>osint-vetting-lab 0.5.0</creator>
+    <description>Connections in vetting case VET-2026-9A08C9, from the screening of 2026-12-22</description>
   </meta>
   <graph mode="static" defaultedgetype="directed">
     <attributes class="node" mode="static">
@@ -82,7 +82,7 @@
           <attvalue for="distance" value="2" />
           <attvalue for="mentions" value="0" />
           <attvalue for="details" value="listed_as=Severny Kontur JSC; lists=synthetic_ua_nsdc, synthetic_eu_fsf" />
-          <attvalue for="evidence" value="487f8736-91a9-4b58-9b9a-8d474439b517" />
+          <attvalue for="evidence" value="f983977e-5a62-4551-9867-8b5153e7de02" />
         </attvalues>
         <viz:color r="179" g="38" b="30" a="1.0" />
         <viz:position x="0.00" y="-500.00" z="0.0" />
@@ -124,7 +124,7 @@
           <attvalue for="since" value="2016-02-01" />
           <attvalue for="until" value="2021-11-01" />
           <attvalue for="links" value="employee (claim, unverified, 2016-02-01..2021-11-01)" />
-          <attvalue for="evidence" value="a6b4618b-6cad-4eb6-aaf3-59067eaa897c" />
+          <attvalue for="evidence" value="84d52dc3-ad2f-4528-8b25-0c8d8f2e1d1c, 9bb2bc06-2109-41af-b199-d1f72aded1a5" />
         </attvalues>
         <viz:color r="154" g="160" b="166" a="1.0" />
         <viz:thickness value="1.0" />
@@ -138,7 +138,7 @@
           <attvalue for="firm" value="true" />
           <attvalue for="share_percent" value="35" />
           <attvalue for="links" value="founder (register, confirmed); beneficial_owner (register, confirmed, 35%)" />
-          <attvalue for="evidence" value="68a3eb3d-9234-470f-bfc6-9689d7e434e6" />
+          <attvalue for="evidence" value="28bfcc73-963c-45a1-9d34-77e0c0e3da44" />
         </attvalues>
         <viz:color r="95" g="99" b="104" a="1.0" />
         <viz:thickness value="2.0" />
@@ -151,7 +151,7 @@
           <attvalue for="status" value="confirmed" />
           <attvalue for="firm" value="true" />
           <attvalue for="links" value="founder (register, confirmed)" />
-          <attvalue for="evidence" value="68a3eb3d-9234-470f-bfc6-9689d7e434e6" />
+          <attvalue for="evidence" value="28bfcc73-963c-45a1-9d34-77e0c0e3da44" />
         </attvalues>
         <viz:color r="95" g="99" b="104" a="1.0" />
         <viz:thickness value="2.0" />
@@ -164,7 +164,7 @@
           <attvalue for="status" value="confirmed" />
           <attvalue for="firm" value="true" />
           <attvalue for="links" value="director (register, confirmed)" />
-          <attvalue for="evidence" value="68a3eb3d-9234-470f-bfc6-9689d7e434e6" />
+          <attvalue for="evidence" value="28bfcc73-963c-45a1-9d34-77e0c0e3da44" />
         </attvalues>
         <viz:color r="95" g="99" b="104" a="1.0" />
         <viz:thickness value="2.0" />
@@ -178,7 +178,7 @@
           <attvalue for="firm" value="true" />
           <attvalue for="share_percent" value="100" />
           <attvalue for="links" value="founder (register, confirmed); beneficial_owner (register, confirmed, 100%); director (register, confirmed)" />
-          <attvalue for="evidence" value="a6b4618b-6cad-4eb6-aaf3-59067eaa897c" />
+          <attvalue for="evidence" value="9bb2bc06-2109-41af-b199-d1f72aded1a5" />
         </attvalues>
         <viz:color r="95" g="99" b="104" a="1.0" />
         <viz:thickness value="2.0" />

@@ -75,3 +75,5 @@ img.shot { break-inside: avoid; display: block; width: 100%; max-height: 110mm; 
 .diagram { margin: 2mm 0 1mm; break-inside: avoid; border: 1px solid #e3e6ea; }
 .diagram svg { display: block; width: 100%; height: auto; }
 .paths .warn { color: #b3261e; font-weight: bold; }
+table.keep, .site { break-inside: avoid; }
+thead { display: table-header-group; }

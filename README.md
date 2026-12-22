@@ -14,7 +14,11 @@ companies, and pages worth keeping are saved as hashed screenshots by a browser 
 reach the internal network. Images the candidate submits or the analyst finds are read for
 what their files say about them: the camera, the editing software, the dates, the GPS
 position and its country, an embedded thumbnail that no longer matches the picture, and
-perceptual hashes that recognise a known forged template. The people, companies and court
+perceptual hashes that recognise a known forged template. The websites of the candidate's
+stated employers are checked against the domain registry, certificate transparency logs and
+the Internet Archive, and their usernames against the platforms that publish an interface
+for it; the searches an analyst runs by hand are written for each engine's syntax and
+logged with what came of them. The people, companies and court
 cases a case turns up are drawn as a graph, with the shortest path from the candidate to
 everyone sanctioned, politically exposed or registered in a hostile state, and the graph
 goes on to Gephi or Maltego for further work. Every record raised comes with the reasons it
@@ -23,7 +27,7 @@ F6) and a likelihood and impact, the policy's risk matrix gives each a level, an
 report comes out in Ukrainian and English with every claim tied to numbered, hashed
 evidence.
 
-Version 0.4.0. The roadmap at the end lists the parts still to come.
+Version 0.5.0. The roadmap at the end lists the parts still to come.
 
 ## Ground rules
 
@@ -40,10 +44,21 @@ Version 0.4.0. The roadmap at the end lists the parts still to come.
   saved as an anonymous visitor sees them; nothing logs in anywhere. Images are compared by
   what they show as a whole, never by faces, and reverse image search is not offered for
   a photo of a person.
-- **Nothing private goes to a search engine.** Reverse image search is offered only for
-  images already public, as links the analyst opens by hand; the engine fetches the image
-  from where it was found. Images the candidate submitted are never offered. Yandex is
-  left out: Ukraine has sanctioned it since 2017 and blocks its sites.
+- **Nothing private goes to a search engine.** The program sends no queries to search
+  engines: it writes them in each engine's documented syntax, and the analyst runs them by
+  hand and logs what came of them. Names, employers, websites and usernames go into a
+  query; a date of birth, an email address or a document number never does, whatever field
+  it was typed into. Reverse image search is offered only for images already public, as
+  links the analyst opens by hand; the engine fetches the image from where it was found.
+  Images the candidate submitted are never offered. Yandex is left out: Ukraine has
+  sanctioned it since 2017 and blocks its sites.
+- **Platforms are asked through their own interfaces.** A username is looked up only where
+  the platform publishes an interface for it: GitHub, GitLab, Codeberg, Bluesky, Mastodon
+  (mastodon.social) and Hacker News. For the rest (Telegram, X, LinkedIn, Facebook and
+  others) the program gives the profile address and the analyst opens it. Services of
+  companies under Ukrainian sanctions, VK, OK and the other Mail.ru services, are left out.
+  An account under the same name is a match for the analyst to decide, never a finding by
+  itself: anyone may have taken the name.
 - **Connections come from records.** The graph links people and companies only through
   register entries, court records and the candidate's own claims. A match the analyst
   rejected leaves nothing in it, a link nobody has decided is drawn as such, and a listing
@@ -74,9 +89,9 @@ for Gephi and Maltego beside its reports. Sample reports and exports from a run 
 
 | Candidate | What the screening and monitoring find | Overall |
 |---|---|---|
-| Оксана Ліщинська | A sanctioned woman with her name in Russian spelling, ruled out by birth date and citizenship; a sanctioned namesake of her business partner, ruled out too. Her declared company is confirmed. Monitoring finds a conference talk and a thank-you post: about her, and set aside as harmless. The photo of her diploma is an ordinary phone photo from Kharkiv. | No adverse findings |
-| Тарас Остапчук | He declared no business interests. The register shows him as founder and 35% beneficial owner of a company whose other founder is a Russian joint-stock company on two sanctions lists. An article, a news item and a channel post say the same; a footballer with his name and a post signed "Т. Остапчук" are set aside. His address is in a breach with passwords. The article's photo of his company's warehouse carries a GPS position in Belgorod, Russia. | Critical |
-| Вероніка Савчин | Her CV places her at a UK and a Ukrainian company years before either was registered, in roles neither register shows her in. A US court case: her former employer sued her. A forum thread doubts the same dates; her public profile, saved as evidence, repeats the claims. Her address is in two breaches. Her reference letter was saved by Photoshop two years after it was photographed, its embedded thumbnail shows another job title and no seal, and it nearly matches a forged-letter template in the reference library. | High |
+| Оксана Ліщинська | A sanctioned woman with her name in Russian spelling, ruled out by birth date and citizenship; a sanctioned namesake of her business partner, ruled out too. Her declared company is confirmed. Monitoring finds a conference talk and a thank-you post: about her, and set aside as harmless. The photo of her diploma is an ordinary phone photo from Kharkiv. Both employers' websites were in use through her stated periods, and her username finds her own GitHub and Bluesky accounts. | No adverse findings |
+| Тарас Остапчук | He declared no business interests. The register shows him as founder and 35% beneficial owner of a company whose other founder is a Russian joint-stock company on two sanctions lists. An article, a news item and a channel post say the same; a footballer with his name and a post signed "Т. Остапчук" are set aside. His address is in a breach with passwords. The article's photo of his company's warehouse carries a GPS position in Belgorod, Russia. The analyst's searches find the company's website, which is added to the case and looked up too. | Critical |
+| Вероніка Савчин | Her CV places her at a UK and a Ukrainian company years before either was registered, in roles neither register shows her in. A US court case: her former employer sued her. A forum thread doubts the same dates; her public profile, saved as evidence, repeats the claims. Her address is in two breaches. Her reference letter was saved by Photoshop two years after it was photographed, its embedded thumbnail shows another job title and no seal, and it nearly matches a forged-letter template in the reference library. The two companies' websites were registered in 2021 and 2023, after she says she started there. A GitHub account under her username belongs to a namesake; a GitLab one is hers. | High |
 
 ## Quick start
 
@@ -141,6 +156,13 @@ curl -s -H "Authorization: Bearer $KEY" -F file=@letter.jpg -F provenance=submit
 curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{"url": "https://news.example.org/media/photo.jpg", "depicts": "place", "note": "Photo in the article", "hit_id": "'$HIT'"}' \
   http://127.0.0.1:8000/v1/cases/$CASE/images/download
+curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"kind": "domain", "value": "borei-tech.example", "note": "Company site from the article"}' \
+  http://127.0.0.1:8000/v1/cases/$CASE/identifiers
+curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:8000/v1/cases/$CASE/search-plan
+curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"kind": "search", "target": "google", "plan_key": "'$PLAN_KEY'", "outcome": "nothing_relevant"}' \
+  http://127.0.0.1:8000/v1/cases/$CASE/search-log
 curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:8000/v1/cases/$CASE/graph
 curl -s -o connections.gexf -H "Authorization: Bearer $KEY" \
   "http://127.0.0.1:8000/v1/cases/$CASE/graph/export?format=gexf"
@@ -155,6 +177,10 @@ curl -s -o report.pdf -H "Authorization: Bearer $KEY" \
 | `POST /v1/cases/{id}/consent` | record consent (form fields and an optional signed PDF or image) |
 | `POST /v1/cases/{id}/consent/withdrawal` | record that consent was withdrawn |
 | `POST /v1/cases/{id}/screenings` | screen every source the consent covers (rate-limited) |
+| `POST/GET /v1/cases/{id}/identifiers` | the case's usernames and websites; the analyst adds those they found, saying where |
+| `GET /v1/cases/{id}/websites` | what the registry, the certificate logs and the archive said about each website at the last screening |
+| `GET /v1/cases/{id}/search-plan` | queries in each search engine's syntax, and profile addresses to open by hand |
+| `POST/GET /v1/cases/{id}/search-log` | record a search that was run by hand and what came of it |
 | `GET /v1/cases/{id}/matches`, `.../checks` | what the latest screening raised |
 | `POST /v1/cases/{id}/matches/{match}/decision` | confirm or reject, with a reason |
 | `GET/PUT/DELETE /v1/cases/{id}/watch` | the case's monitoring: sources, interval, end date |
@@ -191,12 +217,15 @@ The OpenAPI description is at `/openapi.json`.
 | GDELT DOC 2.0 | worldwide online news of the last three months | no key | monitoring |
 | News and forum feeds | RSS and Atom feeds the operator lists | none | monitoring |
 | Telegram | public channels the operator lists, through `t.me/s/` | no key, no account | monitoring |
-| Wayback Machine | archived copies of web pages | free keys to save; none to look up | saved pages |
+| Wayback Machine | archived copies of web pages, and the capture index of a site | free keys to save; none to look up | saved pages; a website's captures by month |
+| RDAP (registries, through IANA's bootstrap file) | domain registrations: dates, registrar, name servers | no key | the case's websites |
+| crt.sh | certificates logged for a domain (certificate transparency) | no key | the case's websites |
+| GitHub, GitLab, Codeberg, Bluesky, Mastodon, Hacker News | whether a username exists, its shown name and creation date | no key (a GitHub token raises the hourly limit) | the case's usernames |
 
 Bulk sources are screened against a local import, so the candidate's name never leaves the
-machine for them. The other sources do receive the name or the address; the consent form
-should say so, and the consent scopes (`breach_exposure`, `media`, `web_pages`) decide
-which run.
+machine for them. The other sources do receive the name, the address, the website or the
+username; the consent form should say so, and the consent scopes (`breach_exposure`,
+`media`, `web_pages`, `domain_records`, `online_accounts`, `web_search`) decide which run.
 
 **Monitoring.** List feeds and public channels in `deploy/monitoring.yaml` (the API and the
 scheduler read it). GDELT is searched for the candidate's name in Latin script, and for the
@@ -240,6 +269,26 @@ places the candidate's own photos by country only, because their coordinates are
 the candidate's home; the coordinates stay in the evidence. Like a mention, each image is
 judged relevant or not with a reason, and none may wait when the case is approved.
 
+**Websites and usernames.** The candidate gives a website with each stated employer and
+the usernames they use online; a username in a declared profile address on a known
+platform (`https://github.com/name`) counts too. The analyst adds what their research turns
+up, with a note saying where. At each screening the registry, the certificate logs and the
+archive are asked about every website, and each employer's website is compared with the
+stated period: a registration after the stated start is a discrepancy of low severity,
+since a domain can be registered again or an employer may have used another one, and
+captures or certificates within the period confirm that the site was in use. Each platform
+is asked about each username; a name the platform's rules do not allow is not sent to it.
+crt.sh is a busy community service and is asked once per domain, five seconds apart.
+
+**Searches by hand.** `GET .../search-plan` writes the policy's search templates (in
+`policy.yaml` under `searches`) for every spelling of the name, every stated employer,
+website and username, in the syntax each engine documents: phrases, `site:`, `filetype:`,
+and `intitle:` where the engine has it (Bing, DuckDuckGo, Brave; Google's help does not
+lists it), with a language limit where one exists (`language:` on Bing, `lang:` on Brave).
+A query an engine cannot run as written is not offered to it, and the plan says why. Each
+search the analyst runs is logged with its outcome, and a relevant one with a note; the
+report lists the log and how much of the plan has no record of being run.
+
 **The dark web.** Ahmia's terms of service forbid automated queries, so this tool does not
 search it. Where a dark-web search is part of the vetting, an analyst does it by hand in Tor
 Browser from the research environment (0.6) and records the result as a finding with its
@@ -269,7 +318,8 @@ and terminated; the live record is kept.
 `VETLAB_COURTLISTENER_TOKEN` in `.env`. `make contract` checks these adapters and the new
 ones against the real services with public records only: a long-dissolved company, a
 landmark case, an institution's name in the news, an official channel, a government home
-page and HIBP's test account.
+page, HIBP's test account, the reserved domain example.com, the platforms' own accounts and
+a username no one holds.
 
 ## How matching works
 
@@ -290,6 +340,11 @@ In free text (news, posts) a mention needs the surname and the given name, or an
 within two words of each other, in any grammatical case: "Тарасом Остапчуком" is found,
 "Ігор Остапчук" and "Тарас Остапенко" are not. A surname with an initial is a weak
 mention; a confirmed company named in the same text makes a mention strong.
+
+An account found under a username is strong when the candidate declared its profile, or
+declared the username and the account shows their name; possible when a declared username
+has no name on it, or a username the analyst found shows the name; weak when it shows
+another name. A birth date is never on an account, so its absence is not a reason.
 
 ## Grading and risk
 
@@ -357,7 +412,8 @@ the application's role has no such rights anyway.
 ```
 src/vetlab/
   core/        names, matching, grading, risk, claims, image signals, perceptual hashes,
-               country lookup, the connections graph and its paths: pure functions, no I/O
+               country lookup, the connections graph and its paths, websites, accounts
+               and search plans: pure functions, no I/O
   sources/     one adapter per source, plus the HTTP layer, the egress guard and downloaders
   imaging/     decoding image files within limits; the bundled country outlines
   db/          schema, migrations, imports and searches over the registers
@@ -390,9 +446,12 @@ model.
    Yandex was dropped: Ukraine has sanctioned it.
 4. **0.4** Link analysis: a graph of people, companies, court cases and roles built from the
    case's records, path questions, a diagram in the report, export to Gephi (GEXF), Maltego
-   (CSV tables) and GraphML. *This version.*
-5. **0.5** Search toolkit: operator queries for each engine, the Wayback Machine,
-   certificate transparency, RDAP, username checks.
+   (CSV tables) and GraphML.
+5. **0.5** Search toolkit: employers' websites checked against RDAP, certificate
+   transparency and the Wayback Machine's capture index; usernames looked up on six
+   platforms through their own interfaces, with profile addresses for the rest; search
+   plans in each engine's operator syntax and a log of the searches run by hand. *This
+   version.*
 6. **0.6** Research environment: an isolated VM whose traffic leaves only through WireGuard
    or Tor, per-source rate limits, leak tests, built with Ansible; the capture service
    moves there, and manual dark-web work is recorded from it.

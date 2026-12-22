@@ -1,5 +1,6 @@
-"""The whole workflow on the fictional world: import, three cases, screening, monitoring,
-page captures, images, review, findings, approval and reports in both languages.
+"""The whole workflow on the fictional world: import, three cases, desk research,
+screening, monitoring, page captures, images, review, findings, approval and reports in
+both languages.
 
 The synthetic sources run on a loopback port and the real adapters talk to them over
 HTTP, so the demo exercises the same code a real screening does. The analyst's decisions
@@ -11,7 +12,7 @@ so and carries on without them.
 import json
 import tempfile
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -29,19 +30,24 @@ from vetlab.services import (
     captures,
     cases,
     hits,
+    identifiers,
     images,
     imports,
     monitoring,
     references,
     review,
     screening,
+    searches,
     users,
 )
 from vetlab.services.cases import ConsentInput, Document, NewCase, NewClaim, NewSubject
 from vetlab.services.graph import case_graph, export_graph
+from vetlab.services.identifiers import IdentifierKind, NewIdentifier
 from vetlab.services.images import NewImage
 from vetlab.services.monitoring import FeedConfig, MonitoringConfig, WatchInput
+from vetlab.services.presence import website_views
 from vetlab.services.reports import render_report
+from vetlab.services.searches import LogKind, LogOutcome, NewLogEntry
 from vetlab.services.users import Actor, Role
 from vetlab.settings import Settings
 from vetlab.sources.capture import BrowserCapturer
@@ -50,6 +56,7 @@ from vetlab.sources.images import ImageDownloader
 from vetlab.sources.netguard import UrlGuard, loopback
 from vetlab.synthetic import images as synthetic_images
 from vetlab.synthetic.media import PROFILE_HOST, REFERENCE_TEMPLATE, MediaScript
+from vetlab.synthetic.presence import DeskResearch
 from vetlab.synthetic.server import HIBP_KEY, RunningServer, serve_in_background
 from vetlab.synthetic.world import Candidate, World, build_world
 from vetlab.wiring import Wiring, wired
@@ -85,6 +92,9 @@ class CaseOutcome:
     connections: int = 0  # people, companies and cases in the graph, the candidate included
     risk_paths: int = 0
     exports: list[Path] = field(default_factory=list)
+    websites: int = 0  # websites the screening looked up
+    accounts: int = 0  # accounts found under the case's usernames
+    searches: int = 0  # searches the analyst logged
 
 
 @dataclass(frozen=True)
@@ -119,6 +129,7 @@ def run_demo(
                 "wayback_secret_key": SecretStr("synthetic"),
                 "capture_service_url": None,
                 "http_pace": 0.0,
+                **server.presence_settings(),
             }
         )
         with wired(demo_settings) as base:
@@ -230,6 +241,7 @@ def _run_case(
             policy=policy,
             now=clock(),
         )
+    searched = _desk_research(wiring, analyst, case_id, world.presence.research, candidate, clock)
     with wiring.sessions.begin() as session:
         screening.run_screening(session, analyst, case_id, wiring.tools, clock)
     with wiring.sessions.begin() as session:
@@ -245,6 +257,9 @@ def _run_case(
         exports = _write_exports(session, analyst, case_id, wiring, out, candidate.key, clock)
         found = case_graph(session, analyst, case_id, policy, wiring.blobs).graph
         checks = review.latest_checks(session, analyst, case_id)
+        matches = review.latest_matches(session, analyst, case_id)
+        latest = cases.latest_screening(session, case_id)
+        websites = len(website_views(session, case_id, latest.id)) if latest else 0
         findings = review.list_findings(session, analyst, case_id)
         reference = cases.visible_case(session, analyst, case_id).reference
         levels = [policy.level(f.likelihood, f.impact) for f in findings]
@@ -269,7 +284,38 @@ def _run_case(
         len(found.nodes),
         len(found.risk_paths()),
         exports,
+        websites,
+        sum(1 for match in matches if match.target == "account"),
+        searched,
     )
+
+
+def _desk_research(
+    wiring: Wiring,
+    analyst: Actor,
+    case_id: uuid.UUID,
+    research: Mapping[str, DeskResearch],
+    candidate: Candidate,
+    clock: Callable[[], datetime],
+) -> int:
+    """What the analyst does before the screening: run planned searches by hand and log
+    them, and add what they turned up to the case."""
+    script = research.get(candidate.key, DeskResearch())
+    policy = wiring.settings.policy
+    with wiring.sessions.begin() as session:
+        for found in script.found:
+            new = NewIdentifier(IdentifierKind(found.kind), found.value, found.note)
+            identifiers.add_identifier(session, analyst, case_id, new, clock())
+        plan = searches.case_plan(session, analyst, case_id, policy)
+        groups = {template.id: queries for template, queries in plan.searches.groups}
+        for search in script.searches:
+            query = next(q for q in groups[search.template] if search.contains in q.text)
+            outcome = LogOutcome.RELEVANT if search.relevant else LogOutcome.NOTHING_RELEVANT
+            entry = NewLogEntry(
+                LogKind.SEARCH, search.engine, outcome, plan_key=query.key, note=search.note
+            )
+            searches.log_search(session, analyst, case_id, entry, policy, clock())
+    return len(script.searches)
 
 
 def _monitor(
@@ -386,6 +432,7 @@ def _new_case(
             candidate.declared_no_interests,
             emails,
             profiles,
+            candidate.usernames,
         ),
         claims=tuple(
             NewClaim(
@@ -396,6 +443,7 @@ def _new_case(
                 claim.position_title,
                 claim.start,
                 claim.end,
+                claim.website,
             )
             for claim in candidate.claims
         ),

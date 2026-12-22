@@ -20,6 +20,7 @@ from vetlab.errors import SourceError
 MAX_BODY_BYTES = 5 * 1024 * 1024
 MAX_RETRY_WAIT_S = 60.0
 _RETRYABLE = frozenset({429, 502, 503, 504})
+_ANSWERS = frozenset({404})
 
 
 @dataclass(frozen=True)
@@ -60,15 +61,25 @@ class HttpSource:
         self._now = now
         self._last_request: float | None = None
 
-    def get(self, path: str, params: Mapping[str, str | int] | None = None) -> Fetched:
-        """GET a path. 404 comes back as a response; other failures raise SourceError."""
-        return self._send("GET", path + ("?" + urlencode(params) if params else ""), None)
+    def get(
+        self,
+        path: str,
+        params: Mapping[str, str | int] | None = None,
+        *,
+        answers: frozenset[int] = _ANSWERS,
+    ) -> Fetched:
+        """GET a path. A status in `answers` (404 unless the source says otherwise) comes
+        back as a response, for the adapter to read; other failures raise SourceError."""
+        url = path + ("?" + urlencode(params) if params else "")
+        return self._send("GET", url, None, answers)
 
     def post_form(self, path: str, form: Mapping[str, str]) -> Fetched:
         """POST a form, with the same pace, retries and limits as a GET."""
-        return self._send("POST", path, dict(form))
+        return self._send("POST", path, dict(form), _ANSWERS)
 
-    def _send(self, method: str, url: str, form: dict[str, str] | None) -> Fetched:
+    def _send(
+        self, method: str, url: str, form: dict[str, str] | None, answers: frozenset[int]
+    ) -> Fetched:
         for attempt in range(1, self._max_attempts + 1):
             self._keep_pace()
             status, body, media_type, headers = self._request(method, url, form)
@@ -81,7 +92,7 @@ class HttpSource:
                 raise SourceError(
                     self.source, f"still answered HTTP {status} after {attempt} attempts"
                 )
-            if status >= 400 and status != 404:
+            if status >= 400 and status not in answers:
                 raise SourceError(self.source, f"{url} answered HTTP {status}")
             recorded = str(self._client.base_url).rstrip("/") + url
             return Fetched(recorded, status, body, media_type, self._now())

@@ -6,11 +6,13 @@ countries count as hostile states. It is validated as it is loaded, so a typo in
 stops the program with the key's name instead of quietly changing a candidate's rating.
 """
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from vetlab.core.grading import Reliability
+from vetlab.core.search import Template, parse_template
 from vetlab.errors import ConfigError
 
 SCALE = range(1, 6)
@@ -56,6 +58,7 @@ class Policy:
     sources: Mapping[str, SourcePolicy]
     consent_scopes: Mapping[str, Label]
     hostile_states: frozenset[str]
+    searches: tuple[Template, ...] = ()
 
     def level(self, likelihood: int, impact: int) -> Level:
         if likelihood not in SCALE or impact not in SCALE:
@@ -121,6 +124,7 @@ def build_policy(document: Mapping[str, object]) -> Policy:
             "sources",
             "consent_scopes",
             "hostile_states",
+            "searches",
         },
         "policy",
     )
@@ -145,7 +149,38 @@ def build_policy(document: Mapping[str, object]) -> Policy:
     hostile = _sequence(document["hostile_states"], "hostile_states")
     if not all(isinstance(code, str) and len(code) == 2 and code.isupper() for code in hostile):
         raise ConfigError("hostile_states must be ISO 3166-1 alpha-2 codes such as RU")
-    return Policy(levels, matrix, categories, sources, scopes, frozenset(map(str, hostile)))
+    searches = tuple(
+        _search(item, index)
+        for index, item in enumerate(_sequence(document["searches"], "searches"))
+    )
+    if len({template.id for template in searches}) != len(searches):
+        raise ConfigError("searches must have unique ids")
+    return Policy(
+        levels, matrix, categories, sources, scopes, frozenset(map(str, hostile)), searches
+    )
+
+
+def _search(item: object, index: int) -> Template:
+    where = f"searches[{index}]"
+    data = _mapping(item, where)
+    allowed = {"id", "label", "query", "terms", "language"}
+    _expect_keys(data, {key for key in allowed if key in data} | {"id", "label", "query"}, where)
+    terms = _sequence(data.get("terms", []), f"{where}.terms")
+    identifier, query, language = data["id"], data["query"], data.get("language")
+    if not isinstance(identifier, str) or not re.fullmatch(r"[a-z][a-z0-9_]{1,39}", identifier):
+        raise ConfigError(f"{where}.id must be a short lower-case identifier")
+    if not isinstance(query, str) or not all(isinstance(term, str) and term for term in terms):
+        raise ConfigError(f"{where}: query and terms must be text")
+    if language is not None and not isinstance(language, str):
+        raise ConfigError(f"{where}.language must be a two-letter code")
+    label = _label(data["label"], f"{where}.label")
+    return parse_template(
+        identifier,
+        {"uk": label.uk, "en": label.en},
+        query,
+        [str(term) for term in terms],
+        language,
+    )
 
 
 def _level(item: object) -> Level:

@@ -206,7 +206,9 @@ def demo(out: Annotated[Path, typer.Option()] = Path("out")) -> None:
             f"confirmed={outcome.confirmed} rejected={outcome.rejected} "
             f"hits={outcome.hits} relevant={outcome.relevant_hits} captures={outcome.captures} "
             f"images={outcome.images} relevant_images={outcome.relevant_images} "
-            f"connections={outcome.connections} risk_paths={outcome.risk_paths}"
+            f"connections={outcome.connections} risk_paths={outcome.risk_paths} "
+            f"websites={outcome.websites} accounts={outcome.accounts} "
+            f"searches={outcome.searches}"
             + (f" UNEXPECTED={outcome.unexpected}" if outcome.unexpected else "")
         )
     problems = {outcome.capture_problem for outcome in outcomes if outcome.capture_problem}

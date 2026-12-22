@@ -16,8 +16,9 @@ from vetlab.core.risk import Policy, build_policy
 from vetlab.errors import ConfigError
 from vetlab.services.images import SOURCE as IMAGES
 from vetlab.services.monitoring import MONITOR_SOURCES, MonitoringConfig, build_monitoring
+from vetlab.services.presence import PRESENCE_SOURCES
 from vetlab.services.screening import COMPANIES_HOUSE, COURTLISTENER, EDR, HIBP, OPENSANCTIONS
-from vetlab.sources import capture, gdelt, hibp, telegram, wayback
+from vetlab.sources import accounts, capture, crtsh, gdelt, hibp, rdap, telegram, wayback
 from vetlab.sources.companies_house import BASE_URL as COMPANIES_HOUSE_URL
 from vetlab.sources.courtlistener import BASE_URL as COURTLISTENER_URL
 
@@ -33,6 +34,7 @@ REQUIRED_SOURCES = frozenset(
         capture.SOURCE,
         IMAGES,
         *MONITOR_SOURCES,
+        *PRESENCE_SOURCES,
     }
 )
 REQUIRED_CATEGORIES = frozenset(
@@ -45,7 +47,10 @@ _DERIVED = ("policy", "monitoring")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="VETLAB_", extra="ignore", frozen=True)
+    # Compose passes an unset key as an empty string; that means "not set", not an empty key.
+    model_config = SettingsConfigDict(
+        env_prefix="VETLAB_", extra="ignore", frozen=True, env_ignore_empty=True
+    )
 
     database_url: str = Field(description="postgresql+psycopg:// URL of the application role")
     migrations_database_url: str | None = Field(
@@ -67,6 +72,15 @@ class Settings(BaseSettings):
     wayback_secret_key: SecretStr | None = None
     wayback_archive_url: str = wayback.ARCHIVE_URL
     wayback_web_url: str = wayback.WEB_URL
+    rdap_bootstrap_url: str = rdap.BOOTSTRAP_URL
+    crtsh_url: str = crtsh.BASE_URL
+    github_url: str = accounts.GITHUB_URL
+    github_token: SecretStr | None = None  # raises GitHub's limit from 60 lookups an hour
+    gitlab_url: str = accounts.GITLAB_URL
+    codeberg_url: str = accounts.CODEBERG_URL
+    bluesky_url: str = accounts.BLUESKY_URL
+    mastodon_url: str = accounts.MASTODON_URL
+    hackernews_url: str = accounts.HACKERNEWS_URL
     capture_enabled: bool = True
     capture_service_url: str | None = None
     capture_token: SecretStr | None = None
@@ -95,6 +109,14 @@ class Settings(BaseSettings):
         "telegram_url",
         "wayback_archive_url",
         "wayback_web_url",
+        "rdap_bootstrap_url",
+        "crtsh_url",
+        "github_url",
+        "gitlab_url",
+        "codeberg_url",
+        "bluesky_url",
+        "mastodon_url",
+        "hackernews_url",
     )
     @classmethod
     def _https(cls, value: str) -> str:

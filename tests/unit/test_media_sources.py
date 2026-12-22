@@ -29,7 +29,7 @@ def server() -> Iterator[RunningServer]:
 
 
 def http(base_url: str = "", headers: dict[str, str] | None = None) -> HttpSource:
-    client = httpx.Client(base_url=base_url, headers=headers or {})
+    client = httpx.Client(base_url=base_url, headers=headers or {}, timeout=30)
     _OPEN.append(client)
     return HttpSource(client, source="test", min_interval_s=0)
 

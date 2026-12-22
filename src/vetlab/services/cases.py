@@ -14,14 +14,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from vetlab.blobs import BlobStore
+from vetlab.core.accounts import normalize_username, platform_of
 from vetlab.core.model import ClaimRole
 from vetlab.core.risk import Policy
+from vetlab.core.websites import normalize_domain
 from vetlab.db.tables import (
     Case,
     Claim,
     Consent,
     Evidence,
     Hit,
+    Identifier,
     Image,
     Match,
     Screening,
@@ -51,6 +54,7 @@ class NewSubject:
     declared_no_interests: bool
     emails: tuple[str, ...] = ()  # declared by the candidate; checked for breach exposure
     profiles: tuple[str, ...] = ()  # public profile pages the candidate declared
+    usernames: tuple[str, ...] = ()  # names the candidate uses online
 
 
 @dataclass(frozen=True)
@@ -62,6 +66,7 @@ class NewClaim:
     position_title: str | None
     start: date
     end: date | None
+    website: str | None = None  # the organisation's website, as the candidate gives it
 
 
 @dataclass(frozen=True)
@@ -96,6 +101,8 @@ def create_case(session: Session, actor: Actor, new: NewCase, now: datetime) -> 
     _check_subject(new.subject, today)
     for claim in new.claims:
         _check_claim(claim, today)
+    websites = [normalize_domain(claim.website) if claim.website else None for claim in new.claims]
+    usernames = _usernames(new.subject)
     case = Case(
         id=uuid.uuid4(),
         reference=f"VET-{today:%Y}-{uuid.uuid4().hex[:6].upper()}",
@@ -125,7 +132,7 @@ def create_case(session: Session, actor: Actor, new: NewCase, now: datetime) -> 
             profiles=_profiles(subject.profiles),
         )
     )
-    for claim in new.claims:
+    for claim, website in zip(new.claims, websites, strict=True):
         session.add(
             Claim(
                 id=uuid.uuid4(),
@@ -137,6 +144,23 @@ def create_case(session: Session, actor: Actor, new: NewCase, now: datetime) -> 
                 position_title=_optional(claim.position_title),
                 start_date=claim.start,
                 end_date=claim.end,
+                website=website,
+            )
+        )
+    declared = [("username", name) for name in usernames] + [
+        ("domain", domain) for domain in dict.fromkeys(filter(None, websites))
+    ]
+    for kind, value in declared:
+        session.add(
+            Identifier(
+                id=uuid.uuid4(),
+                case_id=case.id,
+                kind=kind,
+                value=value,
+                origin="declared",
+                note=None,
+                added_by=actor.id,
+                added_at=now,
             )
         )
     audit.append(
@@ -144,10 +168,23 @@ def create_case(session: Session, actor: Actor, new: NewCase, now: datetime) -> 
         actor_id=actor.id,
         action="case.created",
         case_id=case.id,
-        details={"claims": len(new.claims)},
+        details={"claims": len(new.claims), "identifiers": len(declared)},
         now=now,
     )
     return case.id
+
+
+def _usernames(subject: NewSubject) -> list[str]:
+    """The usernames the candidate gave, and those in the profile addresses they gave on
+    platforms the program knows; one entry for names that differ only in case."""
+    if len(subject.usernames) > MAX_CONTACTS:
+        raise InvalidInputError(f"at most {MAX_CONTACTS} usernames")
+    names = [normalize_username(value) for value in subject.usernames]
+    names += [found[1] for found in map(platform_of, subject.profiles) if found is not None]
+    first: dict[str, str] = {}
+    for name in names:
+        first.setdefault(name.lower(), name)
+    return list(first.values())
 
 
 def _check_subject(subject: NewSubject, today: date) -> None:

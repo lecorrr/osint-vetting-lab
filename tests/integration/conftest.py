@@ -30,6 +30,9 @@ from vetlab.synthetic.world import World, build_world
 from vetlab.wiring import Wiring, wired
 
 TEST_DATABASE = "vetlab_test"
+# The synthetic server shares the test process; under coverage on a busy two-core machine
+# httpx's 5-second default can run out while it answers.
+TIMEOUT_S = 30.0
 
 
 @dataclass(frozen=True)
@@ -122,10 +125,14 @@ def tools(wiring: Wiring, server: RunningServer) -> Iterator[ScreeningTools]:
     """Screening tools with every source, the API ones pointed at the synthetic server."""
     with (
         httpx.Client(
-            base_url=server.companies_house, auth=httpx.BasicAuth("synthetic", "")
+            base_url=server.companies_house,
+            auth=httpx.BasicAuth("synthetic", ""),
+            timeout=TIMEOUT_S,
         ) as house_client,
         httpx.Client(
-            base_url=server.courtlistener, headers={"Authorization": "Token synthetic"}
+            base_url=server.courtlistener,
+            headers={"Authorization": "Token synthetic"},
+            timeout=TIMEOUT_S,
         ) as court_client,
     ):
         yield ScreeningTools(
@@ -147,7 +154,7 @@ def clients() -> Iterator[Callable[..., HttpSource]]:
     opened: list[httpx.Client] = []
 
     def source(name: str, base_url: str = "", headers: dict[str, str] | None = None) -> HttpSource:
-        client = httpx.Client(base_url=base_url, headers=headers or {})
+        client = httpx.Client(base_url=base_url, headers=headers or {}, timeout=TIMEOUT_S)
         opened.append(client)
         return HttpSource(client, source=name, min_interval_s=0)
 

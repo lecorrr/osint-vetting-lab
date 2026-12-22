@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from vetlab import __version__
 from vetlab.blobs import BlobStore, EvidenceIntegrityError
-from vetlab.core.claims import claim_identifier
+from vetlab.core.claims import WEBSITE_CODES, claim_identifier
 from vetlab.core.countries import country_code
 from vetlab.core.graph import (
     CANDIDATE,
@@ -464,6 +464,9 @@ class _Builder:
 
 
 def _claim_status(checks: Sequence[Check]) -> LinkStatus:
+    """What the registers say about a stated role. A website check is about the employer's
+    domain, not the role, so it neither confirms nor contradicts the link."""
+    checks = [check for check in checks if check.code not in WEBSITE_CODES]
     if any(check.outcome == "discrepancy" for check in checks):
         return LinkStatus.CONTRADICTED
     if any(check.code == "role_on_register" and check.outcome == "confirmed" for check in checks):

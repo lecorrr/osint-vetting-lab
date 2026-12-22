@@ -1,10 +1,12 @@
 """The adapters against the real services: Companies House, CourtListener, GDELT, Have I
-Been Pwned, Telegram's channel preview, the Wayback Machine, and an image download.
+Been Pwned, Telegram's channel preview, the Wayback Machine, an image download, RDAP,
+crt.sh, the Wayback CDX index and the platforms' user lookups.
 
 Run with `make contract` and the keys in .env. These query public records only: a long-
 dissolved company's profile, a landmark case, an institution's name in the news, an
-official channel, a government home page, HIBP's own test account and Wikimedia Commons'
-example image, never a person, so no personal data is sent anywhere. They check that the
+official channel, a government home page, HIBP's own test account, Wikimedia Commons'
+example image, the IANA-reserved example.com, the platforms' own accounts and names no
+one holds, never a person, so no personal data is sent anywhere. They check that the
 real responses still have the shapes the synthetic server imitates, and that a download
 over HTTPS works through the egress proxy's tunnel.
 """
@@ -17,7 +19,17 @@ import httpx
 import pytest
 
 from vetlab.imaging.inspect import inspect_image
-from vetlab.sources import companies_house, courtlistener, gdelt, hibp, telegram, wayback
+from vetlab.sources import (
+    accounts,
+    companies_house,
+    courtlistener,
+    crtsh,
+    gdelt,
+    hibp,
+    rdap,
+    telegram,
+    wayback,
+)
 from vetlab.sources.http import HttpSource
 from vetlab.sources.images import ImageDownloader
 from vetlab.sources.netguard import UrlGuard
@@ -127,3 +139,64 @@ def test_a_public_image_downloads_over_https_through_the_egress_guard() -> None:
     report = inspect_image(got.data)
     assert report.facts.format == "JPEG"
     assert report.preview_png.startswith(b"\x89PNG")
+
+
+UNHELD = "vetlab-contract-no-such-name-2026"
+
+
+def test_the_registry_record_of_a_reserved_domain_parses() -> None:
+    registry = rdap.Rdap(source(rdap.SOURCE))
+    looked = registry.lookup("example.com")
+    assert looked is not None
+    assert looked[0].found
+    assert looked[0].registered_on is not None
+    missing = registry.lookup(f"{UNHELD}.com")
+    assert missing is not None
+    assert missing[0].found is False
+
+
+def test_certificates_of_a_reserved_domain_parse() -> None:
+    certificates, _ = crtsh.CrtSh(source(crtsh.SOURCE, crtsh.BASE_URL)).search("example.com")
+    assert certificates.count > 0
+    assert certificates.first_issued_on is not None
+
+
+def test_the_capture_history_of_a_reserved_domain_parses() -> None:
+    archive = wayback.Wayback(source(wayback.SOURCE), can_save=False)
+    history, _ = archive.history("example.com")
+    assert history.months > 0
+    assert history.first_on is not None
+
+
+@pytest.mark.parametrize(
+    ("kind", "base_url", "username"),
+    [
+        (accounts.GitHub, accounts.GITHUB_URL, "octocat"),
+        (accounts.Mastodon, accounts.MASTODON_URL, "Mastodon"),
+        (accounts.Codeberg, accounts.CODEBERG_URL, "Codeberg"),
+    ],
+)
+def test_a_platform_s_own_account_parses(
+    kind: type[accounts.PlatformSource], base_url: str, username: str
+) -> None:
+    found = kind(source(kind.platform, base_url)).lookup(username)
+    assert found.account is not None
+    assert found.account.username.lower() == username.lower()
+
+
+@pytest.mark.parametrize(
+    ("kind", "base_url"),
+    [
+        (accounts.GitHub, accounts.GITHUB_URL),
+        (accounts.GitLab, accounts.GITLAB_URL),
+        (accounts.Codeberg, accounts.CODEBERG_URL),
+        (accounts.Bluesky, accounts.BLUESKY_URL),
+        (accounts.Mastodon, accounts.MASTODON_URL),
+        (accounts.HackerNews, accounts.HACKERNEWS_URL),
+    ],
+)
+def test_a_name_no_one_holds_is_reported_as_not_found(
+    kind: type[accounts.PlatformSource], base_url: str
+) -> None:
+    username = UNHELD[:15] if kind is accounts.HackerNews else UNHELD[:18]
+    assert kind(source(kind.platform, base_url)).lookup(username).account is None

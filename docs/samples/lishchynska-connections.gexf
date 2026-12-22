@@ -1,8 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <gexf xmlns="http://gexf.net/1.3" xmlns:viz="http://gexf.net/1.3/viz" version="1.3">
-  <meta lastmodifieddate="2026-12-18">
-    <creator>osint-vetting-lab 0.4.0</creator>
-    <description>Connections in vetting case VET-2026-6B6BC1, from the screening of 2026-12-18</description>
+  <meta lastmodifieddate="2026-12-22">
+    <creator>osint-vetting-lab 0.5.0</creator>
+    <description>Connections in vetting case VET-2026-737025, from the screening of 2026-12-22</description>
   </meta>
   <graph mode="static" defaultedgetype="directed">
     <attributes class="node" mode="static">
@@ -109,7 +109,7 @@
           <attvalue for="since" value="2018-09-01" />
           <attvalue for="until" value="2022-02-01" />
           <attvalue for="links" value="employee (claim, unverified, 2018-09-01..2022-02-01)" />
-          <attvalue for="evidence" value="80d1ca66-1d23-4b4e-a7af-2778d1dd09c2" />
+          <attvalue for="evidence" value="4bd93460-e97b-476c-9354-34d07752f7e2, 946e18f3-12a9-4fdd-a061-2f5bc3c632b3" />
         </attvalues>
         <viz:color r="154" g="160" b="166" a="1.0" />
         <viz:thickness value="1.0" />
@@ -124,7 +124,7 @@
           <attvalue for="share_percent" value="60" />
           <attvalue for="since" value="2022-05-01" />
           <attvalue for="links" value="founder (register, confirmed); beneficial_owner (register, confirmed, 60%); director (register, confirmed); founder (claim, confirmed, 2022-05-01..)" />
-          <attvalue for="evidence" value="5402ab2d-0280-47e2-a427-b38c9189798d" />
+          <attvalue for="evidence" value="59b0d932-57bd-4370-8271-e9d0f1a2c543, 9cc4019b-235a-473d-83b6-da9b8adfc838" />
         </attvalues>
         <viz:color r="95" g="99" b="104" a="1.0" />
         <viz:thickness value="2.0" />
@@ -138,7 +138,7 @@
           <attvalue for="firm" value="true" />
           <attvalue for="share_percent" value="100" />
           <attvalue for="links" value="founder (register, confirmed); beneficial_owner (register, confirmed, 100%); director (register, confirmed)" />
-          <attvalue for="evidence" value="80d1ca66-1d23-4b4e-a7af-2778d1dd09c2" />
+          <attvalue for="evidence" value="946e18f3-12a9-4fdd-a061-2f5bc3c632b3" />
         </attvalues>
         <viz:color r="95" g="99" b="104" a="1.0" />
         <viz:thickness value="2.0" />
@@ -151,7 +151,7 @@
           <attvalue for="status" value="confirmed" />
           <attvalue for="firm" value="true" />
           <attvalue for="links" value="founder (register, confirmed)" />
-          <attvalue for="evidence" value="5402ab2d-0280-47e2-a427-b38c9189798d" />
+          <attvalue for="evidence" value="59b0d932-57bd-4370-8271-e9d0f1a2c543" />
         </attvalues>
         <viz:color r="95" g="99" b="104" a="1.0" />
         <viz:thickness value="2.0" />

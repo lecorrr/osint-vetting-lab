@@ -58,6 +58,7 @@
   <tr><th>{{ t("declared_interests") }}</th><td>{{ t("declared_none") if data.declared_no_interests else t("declared_listed") }}</td></tr>
   {% if data.emails %}<tr><th>{{ t("emails") }}</th><td>{{ data.emails | join(", ") }}</td></tr>{% endif %}
   {% if data.profiles %}<tr><th>{{ t("profiles") }}</th><td class="mono">{% for url in data.profiles %}{{ url }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
+  {% if data.usernames %}<tr><th>{{ t("usernames") }}</th><td class="mono">{{ data.usernames | join(", ") }}</td></tr>{% endif %}
 </table>
 
 <h2>{{ t("findings") }}</h2>
@@ -97,7 +98,8 @@
 <div class="claim">
   <h3>{{ claim.organisation }} ({{ claim.country }}{% if claim.registration_number %}, {{ claim.registration_number }}{% endif %})</h3>
   <p class="small">{{ t("role") }}: {{ claim.role | role }}{% if claim.position_title %} ({{ claim.position_title }}){% endif %} &middot;
-     {{ t("period") }}: {{ claim.start | day }} - {{ claim.end | day if claim.end else "..." }}</p>
+     {{ t("period") }}: {{ claim.start | day }} - {{ claim.end | day if claim.end else "..." }}{% if claim.website %} &middot;
+     {{ t("website") }}: <span class="mono">{{ claim.website }}</span>{% endif %}</p>
   <table>
     {% for check in claim.checks %}
     <tr>
@@ -265,6 +267,59 @@
   {% endif %}
 </div>
 {% endfor %}
+{% endif %}
+
+{% if data.websites %}
+<h2>{{ t("websites") }}</h2>
+<p class="small muted">{{ t("websites_note") }}</p>
+{% for site in data.websites %}
+<div class="capture site">
+  <div class="head"><span class="title">{{ site.domain }}</span></div>
+  <table class="kv small">
+    <tr><th>{{ t("image_origin") }}</th><td>{{ site.origin | origin }}{% if site.organisations %}; {{ t("website_of") }} {{ site.organisations | join(", ") }}{% endif %}{% if site.note %}: {{ site.note }}{% endif %}</td></tr>
+    <tr><th>{{ t("registry") }}</th><td>{% if site.registry == "found" %}{{ t("registered") }} {{ site.registered_on | iso_day }}{% if site.registrar %}; {{ t("registrar") }}: {{ site.registrar }}{% endif %}{% else %}{{ site.registry | registry }}{% endif %}</td></tr>
+    <tr><th>{{ t("certificates") }}</th><td>{% if site.certificates is none %}{{ "not_checked" | lookup }}{% elif site.certificates == 0 %}{{ t("none") }}{% else %}{{ {"count": site.certificates | string, "first": site.certificates_first | iso_day, "last": site.certificates_last | iso_day} | phrase("certificates_count") }}{% if site.issuers %}; {{ t("issuers") }}: {{ site.issuers | join(", ") }}{% endif %}{% endif %}</td></tr>
+    <tr><th>{{ t("internet_archive") }}</th><td>{% if site.archive_months is none %}{{ "not_checked" | lookup }}{% elif site.archive_months == 0 %}{{ t("none") }}{% else %}{{ {"months": site.archive_months | string, "first": site.archive_first | iso_day, "last": site.archive_last | iso_day} | phrase("archive_months") }}{% for kind, url in site.links %}<br>{{ kind | archive_link }}: <span class="mono">{{ url }}</span>{% endfor %}{% endif %}</td></tr>
+    <tr><th>{{ t("evidence") }}</th><td>{{ site.evidence | join(", ") or "-" }}</td></tr>
+  </table>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if data.accounts %}
+<h2>{{ t("accounts") }}</h2>
+<p class="small muted">{{ t("accounts_note") }}</p>
+<table class="small keep">
+  <thead><tr><th>{{ t("username") }}</th>{% for platform, result, ref in data.accounts[0].results %}<th>{{ platform | label }}</th>{% endfor %}</tr></thead>
+  {% for line in data.accounts %}
+  <tr>
+    <td><span class="mono">{{ line.username }}</span><br><span class="muted">{{ line.origin | origin }}</span></td>
+    {% for platform, result, ref in line.results %}<td>{{ result | lookup }}{% if ref %} ({{ ref }}){% endif %}</td>{% endfor %}
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+{% if data.searches %}
+{% set searched = data.searches %}
+<h2>{{ t("searches") }}</h2>
+<p class="small muted">{{ t("searches_note") }}</p>
+{% if searched.entries %}
+<table class="small searches">
+  <thead><tr><th style="width:19%">{{ t("search_when") }}</th><th style="width:12%">{{ t("search_where") }}</th><th style="width:34%">{{ t("search_query") }}</th><th>{{ t("search_outcome") }}</th></tr></thead>
+  {% for entry in searched.entries %}
+  <tr>
+    <td>{{ entry.run_at | when }}<br><span class="muted">{{ entry.run_by }}</span></td>
+    <td>{{ entry.target }}</td>
+    <td><span class="mono">{{ entry.query }}</span>{% if not entry.planned %}<br><span class="muted">{{ t("search_unplanned") }}</span>{% endif %}</td>
+    <td>{{ entry.outcome | search_outcome }}{% if entry.note %}<br>{{ entry.note }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p>{{ t("no_searches") }}</p>
+{% endif %}
+<p class="small">{{ {"queries": searched.unlogged_queries | string, "planned": searched.planned_queries | string, "profiles": searched.unlogged_profiles | string, "planned_profiles": searched.planned_profiles | string} | phrase("search_unlogged") }}</p>
 {% endif %}
 
 <h2>{{ t("screening_sources") }}</h2>

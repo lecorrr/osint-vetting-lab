@@ -139,6 +139,13 @@ def _filters(language: str) -> dict[str, object]:
         "diagram": lambda connections: connections_svg(connections, language),
         "flags": lambda codes: "; ".join(i18n.from_table(i18n.FLAGS, c, language) for c in codes),
         "step_arrow": lambda step: _step_arrow(step, language),
+        "origin": lambda code: i18n.from_table(i18n.ORIGINS, code, language),
+        "registry": lambda code: i18n.from_table(i18n.REGISTRY_STATES, code, language),
+        "lookup": lambda code: i18n.from_table(i18n.LOOKUPS, code, language),
+        "archive_link": lambda code: i18n.from_table(i18n.ARCHIVE_LINKS, code, language),
+        "search_outcome": lambda code: i18n.from_table(i18n.SEARCH_OUTCOMES, code, language),
+        "iso_day": lambda text: _day(date.fromisoformat(text), language) if text else "-",
+        "phrase": lambda values, key: i18n.formatted(i18n.TEXT, key, values, language),
         "kilobytes": lambda size: i18n.formatted(
             i18n.TEXT, "kilobytes", {"size": f"{max(1, round(size / 1024)):,}"}, language
         ),

@@ -119,6 +119,45 @@ sources:
     label: {uk: Зображення та їхні метадані, en: Images and their metadata}
     reliability: D
     consent_scope: image_analysis
+  # Websites: the registry, the certificate logs and the archive each keep their own record.
+  rdap:
+    label: {uk: Реєстри доменів (RDAP), en: Domain registries (RDAP)}
+    reliability: B
+    consent_scope: domain_records
+  crtsh:
+    label: {uk: Журнали прозорості сертифікатів (crt.sh), en: Certificate transparency logs (crt.sh)}
+    reliability: B
+    consent_scope: domain_records
+  wayback:
+    label: {uk: Архів інтернету (Wayback Machine), en: Internet Archive (Wayback Machine)}
+    reliability: B
+    consent_scope: domain_records
+  # Accounts are looked up through each platform's own interface. The platform is reliable
+  # about its accounts; whether one is the candidate's is the analyst's decision.
+  github:
+    label: {uk: GitHub, en: GitHub}
+    reliability: B
+    consent_scope: online_accounts
+  gitlab:
+    label: {uk: GitLab, en: GitLab}
+    reliability: B
+    consent_scope: online_accounts
+  codeberg:
+    label: {uk: Codeberg, en: Codeberg}
+    reliability: B
+    consent_scope: online_accounts
+  bluesky:
+    label: {uk: Bluesky, en: Bluesky}
+    reliability: B
+    consent_scope: online_accounts
+  mastodon:
+    label: {uk: Mastodon (mastodon.social), en: Mastodon (mastodon.social)}
+    reliability: B
+    consent_scope: online_accounts
+  hackernews:
+    label: {uk: Hacker News, en: Hacker News}
+    reliability: B
+    consent_scope: online_accounts
 
 consent_scopes:
   sanctions_pep:
@@ -142,6 +181,55 @@ consent_scopes:
   image_analysis:
     uk: Аналіз наданих і знайдених зображень (метадані, місце зйомки, ознаки редагування), без розпізнавання облич
     en: Analysis of submitted and found images (metadata, place taken, signs of editing), without face recognition
+  domain_records:
+    uk: Записи реєстрації, сертифікатів та архіву для вебсайтів, указаних кандидатом або знайдених аналітиком
+    en: Registration, certificate and archive records of websites the candidate gave or the analyst found
+  online_accounts:
+    uk: Перевірка імен користувачів на публічних платформах через їхні офіційні інтерфейси
+    en: Usernames checked on public platforms through their official interfaces
+  web_search:
+    uk: Ручний пошук у пошукових системах за іменем, роботодавцями, сайтами та іменами користувачів
+    en: Searches run by hand on web search engines for the name, employers, websites and usernames
 
 # Organisations registered in these countries are flagged when linked to the candidate.
 hostile_states: [RU, BY, IR, KP]
+
+# Searches the analyst runs by hand. The plan writes each query once for every spelling of
+# the name and every employer, website or username the case holds, in each engine's own
+# syntax. Fields: {name} (every spelling), {native_name} and {latin_name} (one each),
+# {surname}, {organisation}, {website}, {username} and {term} (one query per term).
+# Operators: "exact phrase", site:, filetype:, intitle:. "language" limits the results
+# where the engine documents a way to.
+searches:
+  - id: name
+    label: {uk: Згадки імені, en: Mentions of the name}
+    query: '"{name}"'
+  - id: name_with_employer
+    label: {uk: Ім'я разом із роботодавцем, en: The name with a stated employer}
+    query: '"{name}" "{organisation}"'
+  - id: surname_on_employer_site
+    label: {uk: Прізвище на сайті роботодавця, en: The surname on an employer's website}
+    query: 'site:{website} "{surname}"'
+  - id: documents
+    label: {uk: Документи з іменем, en: Documents with the name}
+    query: '"{name}" filetype:pdf'
+  - id: professional_profile
+    label: {uk: Професійний профіль, en: Professional profile}
+    query: '"{latin_name}" site:linkedin.com'
+  - id: adverse_media_uk
+    label: {uk: Негативні згадки українською, en: Adverse mentions in Ukrainian}
+    query: '"{native_name}" {term}'
+    terms: [шахрайство, корупція, підозра, розшук]
+    language: uk
+  - id: adverse_media_en
+    label: {uk: Негативні згадки англійською, en: Adverse mentions in English}
+    query: '"{latin_name}" {term}'
+    terms: [fraud, corruption, lawsuit, arrested]
+    language: en
+  - id: username_mentions
+    label: {uk: Згадки імені користувача, en: Mentions of a username}
+    query: '"{username}"'
+  - id: website_mentions
+    label: {uk: Згадки вебсайту, en: Mentions of a website}
+    query: '"{website}"'
+

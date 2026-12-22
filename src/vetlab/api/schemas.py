@@ -14,6 +14,11 @@ LongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 Country = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 EmailText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=254)]
 UrlText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=2048)]
+UsernameText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=65)]
+WebsiteText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=4, max_length=2048)
+]
+NoteText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=2000)]
 MonitorSource = Literal["gdelt", "feeds", "telegram"]
 
 
@@ -32,6 +37,7 @@ class SubjectIn(_Request):
     declared_no_interests: bool = False
     emails: tuple[EmailText, ...] = Field(default=(), max_length=10)
     profiles: tuple[UrlText, ...] = Field(default=(), max_length=10)
+    usernames: tuple[UsernameText, ...] = Field(default=(), max_length=10)
 
 
 class ClaimIn(_Request):
@@ -44,6 +50,7 @@ class ClaimIn(_Request):
     position_title: ShortText | None = None
     start: date
     end: date | None = None
+    website: WebsiteText | None = None
 
 
 class CaseIn(_Request):
@@ -96,6 +103,7 @@ class ClaimOut(BaseModel):
     position_title: str | None
     start: date
     end: date | None
+    website: str | None = None
 
 
 class ConsentOut(BaseModel):
@@ -103,6 +111,16 @@ class ConsentOut(BaseModel):
     scopes: list[str]
     document_id: uuid.UUID | None
     withdrawn_at: datetime | None
+
+
+class IdentifierOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    value: str
+    origin: str
+    note: str | None
+    added_by: uuid.UUID
+    added_at: datetime
 
 
 class CaseOut(CaseSummaryOut):
@@ -113,6 +131,7 @@ class CaseOut(CaseSummaryOut):
     approved_at: datetime | None
     subject: dict[str, Any]
     claims: list[ClaimOut]
+    identifiers: list[IdentifierOut] = Field(default_factory=list)
     consent: ConsentOut | None
     latest_screening_id: uuid.UUID | None
 
@@ -382,3 +401,97 @@ class GraphOut(BaseModel):
     nodes: list[NodeOut]
     edges: list[EdgeOut]
     risk_paths: list[PathOut]
+
+
+class IdentifierIn(_Request):
+    kind: Literal["username", "domain"]
+    value: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+    note: NoteText
+
+
+class ArchiveLinkOut(BaseModel):
+    kind: str  # calendar, first or last
+    url: str
+
+
+class WebsiteOut(BaseModel):
+    domain: str
+    origin: str
+    note: str | None
+    organisations: list[str]  # stated employers whose website it is
+    registration: dict[str, Any] | None
+    registration_evidence_id: uuid.UUID | None
+    certificates: dict[str, Any] | None
+    certificates_evidence_id: uuid.UUID | None
+    archive: dict[str, Any] | None
+    archive_evidence_id: uuid.UUID | None
+    archive_links: list[ArchiveLinkOut]
+
+
+class EngineOut(BaseModel):
+    id: str
+    label: str
+    docs: str
+
+
+class RenderingOut(BaseModel):
+    engine: str
+    query: str | None
+    url: str | None
+    declined: str | None
+    dropped_language: bool
+
+
+class PlannedQueryOut(BaseModel):
+    key: str
+    text: str
+    logged: bool
+    renderings: list[RenderingOut]
+
+
+class SearchGroupOut(BaseModel):
+    template: str
+    label: dict[str, str]
+    language: str | None
+    queries: list[PlannedQueryOut]
+
+
+class ProfileLinkOut(BaseModel):
+    key: str
+    platform: str
+    label: str
+    username: str
+    url: str
+    logged: bool
+
+
+class SearchPlanOut(BaseModel):
+    engines: list[EngineOut]
+    groups: list[SearchGroupOut]
+    profiles: list[ProfileLinkOut]
+    unlogged_queries: int
+    unlogged_profiles: int
+
+
+class SearchLogIn(_Request):
+    kind: Literal["search", "profile"]
+    target: Annotated[str, StringConstraints(pattern=r"^[a-z]{2,20}$")]
+    outcome: Literal["nothing_relevant", "relevant"]
+    query: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+        | None
+    ) = None
+    plan_key: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{16}$")] | None = None
+    note: NoteText | None = None
+
+
+class SearchLogOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    target: str
+    query: str
+    plan_key: str | None
+    outcome: str
+    note: str | None
+    run_by: uuid.UUID
+    run_at: datetime

@@ -1,6 +1,6 @@
 # Architecture
 
-About 18,000 lines of Python in one package, `vetlab` (an eighth of it the fictional world),
+About 24,000 lines of Python in one package, `vetlab` (an eighth of it the fictional world),
 with PostgreSQL behind it. One developer maintains it; the structure exists so that a new
 source, a new country's register or a new risk category lands in one place.
 
@@ -19,6 +19,10 @@ source, a new country's register or a new risk category lands in one place.
 | what the connections graph is built from | `services/graph.py`; paths and the layout in `core/graph.py` |
 | a new export format | a module in `exports/` and an entry in `exports.FORMATS` |
 | a new country's company register for history checks | `services/verification.py` |
+| which platforms usernames are looked up on, or linked to | `core/accounts.py` (the table), a class in `sources/accounts.py` for a looked-up one |
+| what a website's records say about a stated job | `core/websites.py` |
+| which searches the plan writes | `policy.yaml` under `searches` |
+| which operators an engine is offered | `core/search.py`, from the engine's own documentation |
 | risk categories, levels, the matrix, source grades, hostile states | `policy.yaml` only |
 | how names are compared | `core/translit.py`, `core/names.py`, `core/matching.py` |
 | the report's wording | `reporting/i18n.py` and `services/drafting.py` |
@@ -58,6 +62,9 @@ included: the core gets pixel grids and facts, never files); `make check` fails 
 | `imaging.inspect`, `imaging.countries` | decoding a file within limits into facts, fingerprints and a fresh PNG; the bundled outlines |
 | `sources.images`, `sources.imaging_client` | downloading an image through the egress proxy; the capture service's image endpoints and their client |
 | `core.graph` | nodes, links with their basis and status, shortest paths, paths to risks, the radial layout |
+| `core.websites`, `core.accounts`, `core.search` | domains and what their records say about a stated period; platforms, usernames and how far an account is the candidate's; search templates, each engine's operators and the plan |
+| `sources.rdap`, `sources.crtsh`, `sources.wayback`, `sources.accounts` | the registry through IANA's bootstrap file, the certificate logs, the archive's capture index, and each platform's user lookup |
+| `services.presence`, `services.identifiers`, `services.searches` | the screening steps for websites and usernames; usernames and websites found by the analyst; the search plan and log |
 | `services.graph` | a case's graph from its matches, checks, claims, stored register records and mentions; audited exports |
 | `exports.*` | GEXF 1.3 with layout and colours, GraphML, CSV tables for Maltego |
 | `reporting.diagram` | the connections diagram as escaped inline SVG |
@@ -84,7 +91,12 @@ case + candidate + stated history
        history checks: each claim against the register of its country
        undisclosed roles: register roles the candidate did not declare
        breach exposure: each declared email address against Have I Been Pwned
+       websites: each against RDAP, crt.sh and the archive's index; each employer's
+                 website against the stated period
+       usernames: each against six platforms' own lookups
      = matches (with reasons and evidence) and checks (with evidence)
+  -> searches by hand, while the case is open: a plan in each engine's syntax and
+     profile addresses to open; each search run is logged with its outcome
   -> monitoring, while the case is open: a watch with sources, an interval and an end
        GDELT, feeds, public channels -> items that mention the candidate or a confirmed
        company -> hits (stored once per case, with reasons and evidence)
@@ -112,7 +124,10 @@ that come back unchanged.
 | Table | Holds |
 |---|---|
 | `users` | analysts and supervisors; key hashes; never deleted, only disabled |
-| `cases`, `subjects`, `claims`, `consents` | the case, the candidate (with declared emails and profiles), their stated history, the consent |
+| `cases`, `subjects`, `claims`, `consents` | the case, the candidate (with declared emails and profiles), their stated history (with each employer's website), the consent |
+| `identifiers` | usernames and websites: declared at intake, or found by the analyst with a note |
+| `website_records` | what the registry, the certificate logs and the archive said about a website at one screening, each with its evidence |
+| `search_log` | a search run by hand: engine or platform, the query or address, the planned query it was, the outcome and a note |
 | `screenings` | one run: when, by whom, each source's outcome |
 | `matches` | a record a source raised: score, band, reasons, link path, decision |
 | `checks` | a history or disclosure check: confirmed, discrepancy, or not verifiable, and why |
@@ -161,7 +176,11 @@ service; the evidence store on disk; reports and graph exports leaving the syste
 | The audit log is altered | A hash chain detects it; a trigger refuses UPDATE, DELETE and TRUNCATE; the application's role has no such rights. |
 | Evidence is swapped or corrupted | Files are named by their SHA-256 and checked on every read; the report prints the hashes. |
 | A stolen key | Keys are random, stored as hashes, sent only in a header; `user rotate-key` and `user disable` revoke them. Accepted for 0.1: no second factor; run the API behind a VPN (0.6). |
-| Personal data leaks through logs or third parties | Logs and the audit log carry ids and counts, never names. Bulk sources are screened locally. API sources receive the name (GDELT, Companies House, CourtListener), the declared addresses (Have I Been Pwned) or the surname's stem (Telegram's channel search); each has a consent scope, and the consent form must cover it. Responses are `Cache-Control: no-store`. |
+| Personal data leaks through logs or third parties | Logs and the audit log carry ids and counts, never names, usernames or websites. Bulk sources are screened locally. API sources receive the name (GDELT, Companies House, CourtListener), the declared addresses (Have I Been Pwned), the surname's stem (Telegram's channel search), the websites (RDAP, crt.sh, the archive) or the usernames (six platforms); each has a consent scope, and the consent form must cover it. Responses are `Cache-Control: no-store`. |
+| A search engine learns more than it needs | The program queries no search engine. The plan it writes holds names, employers, websites and usernames only; a value that looks like an email address, a date or a long number is dropped from it whatever field it came from. Queries are links the analyst opens. |
+| An account under the candidate's username is taken as theirs | An account is a match with reasons, never a finding by itself: a declared profile is strong, a declared username is strong only with the candidate's name on the account, and anything else is possible or weak. The analyst decides, in writing, and a rejected account stays in the report with the reason. |
+| A website's records are read as more than they are | A registration after the stated start is a low-severity discrepancy, drafted at "possibly true" (B3), and the finding says a domain can be registered again; a missing capture or certificate is "cannot be checked", never a discrepancy. A website check neither confirms nor contradicts a role in the graph. |
+| A registry is reached over plain HTTP | RDAP servers from the bootstrap file are used over HTTPS only, plain HTTP only on this machine for the synthetic registry. |
 | Saving a page publishes it | A new Wayback Machine copy is public and permanent, so it is asked for per capture and meant for public records such as news; a candidate's profile is looked up in the archive, not saved to it. |
 | Monitoring outlives its purpose | A watch stops by itself on withdrawn consent, on approval and on its end date, which cannot be later than the case's retention date or a year away. |
 | Content from monitored sources carries markup | Feed and channel HTML is reduced to plain text by a parser before anything else sees it; feeds are parsed with defusedxml; reports autoescape. |

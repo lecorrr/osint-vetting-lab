@@ -26,6 +26,7 @@ from functools import cache
 
 from vetlab.core.identifiers import edrpou_check_digit
 from vetlab.synthetic.media import Media, build_media
+from vetlab.synthetic.presence import Presence, build_presence
 
 SEED = 20261217
 
@@ -107,6 +108,7 @@ class CandidateClaim:
     start: date
     end: date | None
     position_title: str
+    website: str | None = None
 
 
 @dataclass(frozen=True)
@@ -134,6 +136,7 @@ class Candidate:
     claims: tuple[CandidateClaim, ...]
     decisions: tuple[ScriptedDecision, ...]
     story: str
+    usernames: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -144,6 +147,7 @@ class World:
     court_cases: tuple[CourtCase, ...]
     candidates: tuple[Candidate, ...] = field(default=())
     media: Media = field(default_factory=build_media)
+    presence: Presence = field(default_factory=build_presence)
 
     def candidate(self, key: str) -> Candidate:
         for candidate in self.candidates:
@@ -387,6 +391,7 @@ def _candidates() -> list[Candidate]:
                     date(2018, 9, 1),
                     date(2022, 2, 1),
                     "Аналітик даних",
+                    "https://sivert-data.example",
                 ),
                 CandidateClaim(
                     "ТОВ «Ліщина Консалт»",
@@ -396,6 +401,7 @@ def _candidates() -> list[Candidate]:
                     date(2022, 5, 1),
                     None,
                     "Співзасновниця, директорка",
+                    "lishchyna-consult.example",
                 ),
             ),
             decisions=(
@@ -426,8 +432,22 @@ def _candidates() -> list[Candidate]:
                     confirm=True,
                     note="Та сама компанія, що й у деклараціях кандидатки.",
                 ),
+                ScriptedDecision(
+                    "github",
+                    "Oksana Lishchynska",
+                    confirm=True,
+                    note="Ім'я користувача з анкети, ім'я в профілі збігається; репозиторії "
+                    "про аналітику даних.",
+                ),
+                ScriptedDecision(
+                    "bluesky",
+                    "Оксана Ліщинська",
+                    confirm=True,
+                    note="Ім'я користувача з анкети, ім'я в профілі збігається.",
+                ),
             ),
             story="Clean; sanctioned namesakes of her and of her business partner are ruled out.",
+            usernames=("olishchynska",),
         ),
         Candidate(
             key="ostapchuk",
@@ -449,6 +469,7 @@ def _candidates() -> list[Candidate]:
                     date(2016, 2, 1),
                     date(2021, 11, 1),
                     "Інженер-електронік",
+                    "www.altair-eng.example",
                 ),
             ),
             decisions=(
@@ -472,8 +493,16 @@ def _candidates() -> list[Candidate]:
                     note="Назва збігається з урахуванням транслітерації та правової "
                     "форми; країна реєстрації - РФ в обох джерелах.",
                 ),
+                ScriptedDecision(
+                    "github",
+                    "Taras Ostapchuk",
+                    confirm=True,
+                    note="Ім'я користувача з анкети, ім'я в профілі збігається; проєкти з "
+                    "мікроконтролерами відповідають фаху.",
+                ),
             ),
             story="Undisclosed stake in a company co-founded by a sanctioned Russian company.",
+            usernames=("tostapchuk",),
         ),
         Candidate(
             key="savchyn",
@@ -495,6 +524,7 @@ def _candidates() -> list[Candidate]:
                     date(2015, 6, 1),
                     date(2017, 3, 1),
                     "Junior data analyst",
+                    "brightline-ledger.example",
                 ),
                 CandidateClaim(
                     "ТОВ «Дата Вектор»",
@@ -504,6 +534,7 @@ def _candidates() -> list[Candidate]:
                     date(2017, 4, 1),
                     date(2019, 1, 1),
                     "Співзасновниця",
+                    "datavector.example",
                 ),
                 CandidateClaim(
                     "Northgate Signals Ltd",
@@ -513,6 +544,7 @@ def _candidates() -> list[Candidate]:
                     date(2019, 3, 1),
                     date(2023, 6, 1),
                     "Head of Data, board director",
+                    "https://northgate-signals.example/about",
                 ),
             ),
             decisions=(
@@ -529,8 +561,22 @@ def _candidates() -> list[Candidate]:
                     confirm=False,
                     note="Справа 2009 року, кандидатці тоді було 15 років; спільне лише прізвище.",
                 ),
+                ScriptedDecision(
+                    "github",
+                    "Victor Savchyn",
+                    confirm=False,
+                    note="Інша особа: у профілі ім'я Victor, обліковий запис створено 2011 "
+                    "року, коли кандидатці було 17.",
+                ),
+                ScriptedDecision(
+                    "gitlab",
+                    "Veronika Savchyn",
+                    confirm=True,
+                    note="Ім'я користувача з анкети, ім'я в профілі збігається.",
+                ),
             ),
             story="CV roles at companies that did not yet exist; sued by a former employer.",
+            usernames=("vsavchyn",),
         ),
     ]
 

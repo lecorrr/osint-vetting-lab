@@ -12,6 +12,12 @@ same adapters run against it by changing only their base URL:
   /telegram/s/{channel}?q=                                    Telegram channel preview
   /feeds/{name}.rss, /feeds/{name}.atom                       news and forum feeds
   /wayback/wayback/available, /wayback/save[/status/{job}]    Wayback Machine
+  /wayback/cdx/search/cdx                                     Wayback CDX server
+  /rdap/bootstrap/dns.json, /rdap/example/domain/{name}       RDAP bootstrap and registry
+  /crtsh/?q=&output=json                                      crt.sh
+  /github/users/{name}, /gitlab/api/v4/users?username=,       platform user lookups
+  /codeberg/api/v1/users/{name}, /mastodon/api/v1/accounts/lookup?acct=,
+  /bluesky/xrpc/app.bsky.actor.getProfile?actor=, /hackernews/v0/user/{name}.json
   /news/{slug}, /in/{slug}, /topic/{id}, /ua/{id}             pages, on *.example host names
   /media/{file}                                               images on those pages
 
@@ -34,6 +40,7 @@ from fastapi import FastAPI, Form, Header, HTTPException, Query, Request, Respon
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from vetlab.synthetic import files, images, media_files
+from vetlab.synthetic import presence as online
 from vetlab.synthetic.media import MEDIA_FILES, Media
 from vetlab.synthetic.world import World, build_world
 
@@ -45,6 +52,16 @@ GDELT_PREFIX = "/gdelt"
 HIBP_PREFIX = "/hibp"
 TELEGRAM_PREFIX = "/telegram"
 WAYBACK_PREFIX = "/wayback"
+RDAP_PREFIX = "/rdap"
+CRTSH_PREFIX = "/crtsh"
+PLATFORM_PREFIXES = {
+    "github": "/github",
+    "gitlab": "/gitlab",
+    "codeberg": "/codeberg",
+    "bluesky": "/bluesky",
+    "mastodon": "/mastodon",
+    "hackernews": "/hackernews",
+}
 HIBP_KEY = "synthetic"
 
 
@@ -54,6 +71,9 @@ def create_app(world: World | None = None, clock: Callable[[], datetime] | None 
     app = FastAPI(title="Synthetic sources", docs_url=None, redoc_url=None, openapi_url=None)
     _media_routes(app, world, now)
     _archive_routes(app, world, now)
+    _record_routes(app, world)
+    _platform_routes(app, world)
+    _social_routes(app, world)
     csv_bytes = files.opensanctions_csv(world)
     zip_bytes = files.edr_zip(world)
 
@@ -193,6 +213,87 @@ def _archive_routes(app: FastAPI, world: World, now: Callable[[], datetime]) -> 
         return Response(picture.data, media_type=picture.media_type)
 
 
+def _record_routes(app: FastAPI, world: World) -> None:
+    """Registry, certificate logs and the archive's index, for the fictional websites."""
+    presence = world.presence
+
+    @app.get(f"{RDAP_PREFIX}/bootstrap/dns.json")
+    def bootstrap(request: Request) -> JSONResponse:
+        service = str(request.base_url).rstrip("/") + f"{RDAP_PREFIX}/{online.REGISTRY_TLD}/"
+        return JSONResponse(online.rdap_bootstrap(service))
+
+    @app.get(f"{RDAP_PREFIX}/{online.REGISTRY_TLD}/domain/{{name}}")
+    def domain(name: str) -> Response:
+        record = online.rdap_domain(presence, name)
+        if record is None:
+            return _json(online.rdap_not_found(), 404, "application/rdap+json")
+        return _json(record, 200, "application/rdap+json")
+
+    @app.get(f"{CRTSH_PREFIX}/")
+    def certificates(q: str, output: str = "html") -> Response:
+        if output != "json":
+            return HTMLResponse("<html><body>crt.sh</body></html>")
+        return _json(online.crtsh_rows(presence, q))
+
+    @app.get(f"{WAYBACK_PREFIX}/cdx/search/cdx")
+    def captures(url: str, output: str = "", fl: str = "") -> Response:
+        if output != "json" or fl != "timestamp,statuscode":
+            return Response(b"", media_type="text/plain")
+        return _json(online.cdx_rows(presence, url))
+
+
+def _platform_routes(app: FastAPI, world: World) -> None:
+    """Each platform's user lookup, answering "no such user" the way that platform does:
+    the code forges here, the social platforms in _social_routes."""
+    presence = world.presence
+    prefix = PLATFORM_PREFIXES
+
+    @app.get(prefix["github"] + "/users/{name}")
+    def github(name: str) -> Response:
+        user = online.github_user(presence, name)
+        if user is None:
+            return _json({"message": "Not Found", "status": "404"}, 404)
+        return _json(user)
+
+    @app.get(prefix["gitlab"] + "/api/v4/users")
+    def gitlab(username: str = "") -> Response:
+        return _json(online.gitlab_users(presence, username))
+
+    @app.get(prefix["codeberg"] + "/api/v1/users/{name}")
+    def codeberg(name: str) -> Response:
+        user = online.codeberg_user(presence, name)
+        if user is None:
+            return _json({"message": f"user redirect does not exist [name: {name}]"}, 404)
+        return _json(user)
+
+
+def _social_routes(app: FastAPI, world: World) -> None:
+    presence = world.presence
+    prefix = PLATFORM_PREFIXES
+
+    @app.get(prefix["bluesky"] + "/xrpc/app.bsky.actor.getProfile")
+    def bluesky(actor: str = "") -> Response:
+        profile = online.bluesky_profile(presence, actor)
+        if profile is None:
+            return _json({"error": "InvalidRequest", "message": "Profile not found"}, 400)
+        return _json(profile)
+
+    @app.get(prefix["mastodon"] + "/api/v1/accounts/lookup")
+    def mastodon(acct: str = "") -> Response:
+        account = online.mastodon_account(presence, acct)
+        if account is None:
+            return _json({"error": "Record not found"}, 404)
+        return _json(account)
+
+    @app.get(prefix["hackernews"] + "/v0/user/{name}.json")
+    def hackernews(name: str) -> Response:
+        return _json(online.hackernews_user(presence, name))
+
+
+def _json(body: object, status: int = 200, media_type: str = "application/json") -> Response:
+    return Response(online.as_json(body), status_code=status, media_type=media_type)
+
+
 def _page_route(
     media: Media, render: Callable[[Media, str], str | None]
 ) -> Callable[[str], Response]:
@@ -256,6 +357,25 @@ class RunningServer:
     @property
     def wayback(self) -> str:
         return self.base_url + WAYBACK_PREFIX
+
+    @property
+    def rdap_bootstrap(self) -> str:
+        return f"{self.base_url}{RDAP_PREFIX}/bootstrap/dns.json"
+
+    @property
+    def crtsh(self) -> str:
+        return self.base_url + CRTSH_PREFIX
+
+    def platform(self, name: str) -> str:
+        return self.base_url + PLATFORM_PREFIXES[name]
+
+    def presence_settings(self) -> dict[str, str]:
+        """Settings that point every presence source at this server."""
+        return {
+            "rdap_bootstrap_url": self.rdap_bootstrap,
+            "crtsh_url": self.crtsh,
+            **{f"{name}_url": self.platform(name) for name in PLATFORM_PREFIXES},
+        }
 
     @property
     def port(self) -> int:

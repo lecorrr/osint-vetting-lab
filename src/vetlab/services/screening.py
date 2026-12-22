@@ -1,7 +1,8 @@
 """Screening a case: the candidate against every source the consent covers, then the
 organisations those sources link them to, then the candidate's stated history.
 
-Declared email addresses are checked against known data breaches. A source outside the
+Declared email addresses are checked against known data breaches, and the case's websites
+and usernames against public records and platforms (see presence). A source outside the
 consent is not consulted at all. A source that fails is recorded as
 failed and the others carry on; the report lists both, because what was not checked
 matters as much as what was found. Decisions on matches carry over to a re-run when the
@@ -13,6 +14,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -38,10 +40,11 @@ from vetlab.core.risk import Policy
 from vetlab.core.translit import romanize_uk, skeleton
 from vetlab.db import registry
 from vetlab.db.registry import EdrCompanyRow, EdrRoleRow, SnapshotInfo
-from vetlab.db.tables import Claim, Consent, Match, Screening, Subject
+from vetlab.db.tables import Claim, Consent, Identifier, Match, Screening, Subject
 from vetlab.errors import SourceError
 from vetlab.services import audit, linking, verification
 from vetlab.services.cases import active_consent, editable_case, latest_screening
+from vetlab.services.presence import PRESENCE_SOURCES, PresenceRun, PresenceTools
 from vetlab.services.recording import Recorder
 from vetlab.services.users import Actor
 from vetlab.sources.companies_house import Appointment, CompaniesHouse, OfficerHit
@@ -54,7 +57,7 @@ EDR = "ua_edr"
 COMPANIES_HOUSE = "gb_companies_house"
 COURTLISTENER = "us_courtlistener"
 HIBP = "hibp"
-SCREENING_SOURCES = (EDR, COMPANIES_HOUSE, COURTLISTENER, OPENSANCTIONS, HIBP)
+SCREENING_SOURCES = (EDR, COMPANIES_HOUSE, COURTLISTENER, OPENSANCTIONS, HIBP, *PRESENCE_SOURCES)
 MAX_OFFICERS_FOLLOWED = 5
 _MATCHED = frozenset({Band.STRONG, Band.POSSIBLE})
 
@@ -66,6 +69,7 @@ class ScreeningTools:
     companies_house: CompaniesHouse | None
     courtlistener: CourtListener | None
     hibp: Hibp | None = None
+    presence: PresenceTools = field(default_factory=PresenceTools)
 
 
 def person_query(subject: Subject) -> PersonQuery:
@@ -128,6 +132,13 @@ def run_screening(
         consent,
         session.get_one(Subject, case.id),
         list(session.scalars(select(Claim).where(Claim.case_id == case.id))),
+        list(
+            session.scalars(
+                select(Identifier)
+                .where(Identifier.case_id == case.id)
+                .order_by(Identifier.kind, Identifier.value)
+            )
+        ),
         Recorder(session, tools.blobs, case.id, screening.id, started),
     )
     run.execute()
@@ -160,13 +171,22 @@ class _Run:
     consent: Consent
     subject: Subject
     claims: list[Claim]
+    identifiers: list[Identifier]
     recorder: Recorder
-    outcomes: dict[str, dict[str, str | int]] = field(default_factory=dict)
+    outcomes: dict[str, dict[str, Any]] = field(default_factory=dict)
     linked: dict[str, linking.LinkedOrg] = field(default_factory=dict)
     snapshots: dict[str, SnapshotInfo] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.query = person_query(self.subject)
+        self.presence = PresenceRun(
+            self.session,
+            self.recorder,
+            self.tools.presence,
+            self.identifiers,
+            self.query,
+            self.subject.profiles,
+        )
 
     def execute(self) -> None:
         steps: list[tuple[str, Callable[[], int]]] = [
@@ -175,8 +195,10 @@ class _Run:
             (COURTLISTENER, self._screen_courts),
             (OPENSANCTIONS, self._screen_sanctions),
             (HIBP, self._screen_breaches),
+            *((source, self.presence.step(source)) for source in PRESENCE_SOURCES),
         ]
         ran = {source for source, step in steps if self._attempt(source, step)}
+        self._presence_done(ran)
         linked = list(self.linked.values())
         if OPENSANCTIONS in ran:
             with self.session.begin_nested():
@@ -221,7 +243,18 @@ class _Run:
             self.outcomes[source]["snapshot"] = snapshot.sha256
         return True
 
+    def _presence_done(self, ran: set[str]) -> None:
+        for source, lookups in self.presence.lookups.items():
+            if source in ran:
+                self.outcomes[source]["lookups"] = lookups
+        attempted = {
+            source for source, outcome in self.outcomes.items() if outcome["status"] != "skipped"
+        }
+        self.presence.finish(attempted, self.claims, self.recorder.started_at.date())
+
     def _unavailable(self, source: str) -> str | None:
+        if source in PRESENCE_SOURCES:
+            return self.presence.unavailable(source)
         if source in (OPENSANCTIONS, EDR):
             snapshot = registry.active_snapshot(self.session, source)
             if snapshot is None:

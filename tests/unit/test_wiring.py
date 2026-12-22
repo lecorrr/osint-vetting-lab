@@ -53,6 +53,41 @@ def test_keys_switch_on_breach_checks_and_archive_saves() -> None:
         assert wiring.captures.wayback.can_save
 
 
+def test_an_empty_key_in_the_environment_counts_as_no_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Compose passes `${VETLAB_HIBP_API_KEY:-}`, an empty string, when the key is unset.
+    for name in ("HIBP_API_KEY", "COMPANIES_HOUSE_API_KEY", "GITHUB_TOKEN"):
+        monkeypatch.setenv(f"VETLAB_{name}", "")
+    monkeypatch.setenv("VETLAB_DATABASE_URL", DB)
+    settings = Settings()  # the URL comes from the environment
+    assert (settings.hibp_api_key, settings.companies_house_api_key, settings.github_token) == (
+        None,
+        None,
+        None,
+    )
+    with wired(settings) as wiring:
+        assert wiring.tools.hibp is None
+        assert wiring.tools.companies_house is None
+
+
+def test_presence_sources_are_wired_with_a_github_token_when_there_is_one() -> None:
+    settings = Settings.model_validate({"database_url": DB, "github_token": SecretStr("ghp_x")})
+    with wired(settings) as wiring:
+        presence = wiring.tools.presence
+        assert sorted(presence.accounts) == [
+            "bluesky",
+            "codeberg",
+            "github",
+            "gitlab",
+            "hackernews",
+            "mastodon",
+        ]
+        assert presence.rdap is not None
+        assert presence.crtsh is not None
+        assert presence.wayback is wiring.captures.wayback
+
+
 @pytest.fixture(scope="module")
 def server() -> Iterator[RunningServer]:
     with serve_in_background(build_world()) as running:

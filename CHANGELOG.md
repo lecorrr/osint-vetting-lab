@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.5.0 (2026-12-22)
+
+Search toolkit.
+
+- Websites: the candidate gives each stated employer's website, and the analyst adds
+  websites their research finds, with a note saying where (`POST /v1/cases/{id}/identifiers`).
+  Each screening asks the domain registry through RDAP (servers from IANA's bootstrap file,
+  HTTPS only), the certificate transparency logs through crt.sh, and the Internet
+  Archive's capture index, and keeps what each said (`GET .../websites`) with links to the
+  first, the last and all captures.
+- Each employer's website is compared with the stated period: registered after the start
+  (a low-severity discrepancy, drafted at B3 with the caveat that a domain can be registered
+  again), unknown to the registry, in use during the period (confirmed), or not seen in use
+  (cannot be checked). A website check does not change a role's status in the graph.
+- Usernames: declared by the candidate, taken from declared profile addresses on known
+  platforms, or found by the analyst. Each is looked up on GitHub, GitLab, Codeberg,
+  Bluesky, Mastodon (mastodon.social) and Hacker News through their own interfaces, and
+  only where the platform's rules allow the name. A found account is a match with reasons
+  for the analyst to confirm or reject; every lookup, found or not, is kept as evidence.
+  An optional GitHub token raises its hourly limit.
+- Search plans (`GET .../search-plan`): the policy's search templates (`searches` in
+  `policy.yaml`: the name, the name with each employer, the surname on each employer's
+  site, documents, a professional profile, adverse terms in Ukrainian and English, each
+  username and website) written for every spelling of the name in the syntax Google, Bing,
+  DuckDuckGo and Brave document, with each engine's language limit. A query an engine
+  cannot run as written is not offered to it. Values that look like an email address, a
+  date or a long number never reach a query. The plan also lists the profile addresses to
+  open by hand on Telegram, X, LinkedIn, Facebook, Instagram, Threads, TikTok, YouTube,
+  Reddit and DOU.
+- The search log (`POST/GET .../search-log`): each search run by hand, from the plan or as
+  typed, with its outcome and, for a relevant one, a note. Audited (`search.logged`).
+- New consent scopes: `domain_records`, `online_accounts` and `web_search`.
+- The report's new sections: Websites, Usernames on platforms (each username against each
+  platform: found, none, not allowed there, not checked) and Searches run by hand, with
+  how much of the plan has no record of being run; declared usernames and employer
+  websites appear with the candidate and the stated history.
+- The demo declares websites and usernames for the three candidates, runs and logs two
+  searches each, adds the website the analyst finds for one of them, and prints the number
+  of websites, accounts and searches per case. The synthetic server answers like RDAP,
+  crt.sh, the CDX server and the six platforms, including how each says "no such user".
+- Migration 0004 adds the `identifiers`, `website_records` and `search_log` tables and the
+  employer's website on claims; the 0.4 code still runs against the new schema.
+- Fixed: an empty value in the environment now counts as unset. Compose passes a key that
+  is not in `.env` as an empty string, so Companies House, CourtListener and Have I Been
+  Pwned ran with an empty key and failed on credentials instead of being reported as not
+  configured.
+- A test's image generator now draws one byte string instead of a thousand integers, so it
+  no longer trips Hypothesis's slow-input check on a busy two-core machine. The tests' HTTP
+  clients wait up to 30 seconds for the synthetic server instead of httpx's default 5.
+
 ## 0.4.0 (2026-12-18)
 
 Link analysis.
